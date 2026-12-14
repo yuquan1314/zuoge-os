@@ -318,25 +318,37 @@
       const s = toMinutes(list[i].start);
       const e = toMinutes(list[i].end);
       if (s <= e) {
-        if (nowMin >= s && nowMin < e) return { idx: i, slot: list[i] };
+        if (nowMin >= s && nowMin < e) return { idx: i, slot: list[i], isGap: false };
       } else {
-        // 跨午夜时段（如 23:30 - 08:15）
-        if (nowMin >= s || nowMin < e) return { idx: i, slot: list[i] };
+        if (nowMin >= s || nowMin < e) return { idx: i, slot: list[i], isGap: false };
       }
     }
-    return { idx: 0, slot: list[0] || null };
+    // 若作息表存在时间空档，自动定位即将开始的下一个时段，而不是跳回早晨第一条
+    let bestIdx = 0;
+    let minDiff = Infinity;
+    for (let i = 0; i < list.length; i++) {
+      let diff = toMinutes(list[i].start) - nowMin;
+      if (diff <= 0) diff += 1440;
+      if (diff < minDiff) {
+        minDiff = diff;
+        bestIdx = i;
+      }
+    }
+    return { idx: bestIdx, slot: list[bestIdx] || null, isGap: true };
   }
 
   function renderNowCard() {
     document.getElementById('liveClock').textContent = nowTimeStr();
     const list = state.schedule || [];
-    const { idx, slot } = findCurrentSlot();
+    const { idx, slot, isGap } = findCurrentSlot();
     const card = document.getElementById('nowCard');
     card.className = 'card hero-card';
     if (!slot) return;
 
     card.classList.add(`tag-${slot.tag || 'focus'}`);
-    document.getElementById('nowBadge').textContent = `● ${slot.start} – ${slot.end}`;
+    document.getElementById('nowBadge').textContent = isGap
+      ? `● 即将开始 · ${slot.start} – ${slot.end}`
+      : `● ${slot.start} – ${slot.end}`;
     document.getElementById('nowTitle').textContent = slot.title;
     document.getElementById('nowLocation').textContent = slot.location ? `📍 ${slot.location}` : '';
     document.getElementById('nowRule').textContent = slot.rule || '';

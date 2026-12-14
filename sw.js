@@ -1,4 +1,4 @@
-const CACHE_NAME = 'zuoge-os-v1';
+const CACHE_NAME = 'zuoge-os-v1.1';
 const ASSETS = [
   './',
   './index.html',
