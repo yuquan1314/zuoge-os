@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0A0E17" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="佐哥 OS" />
+  <title>佐哥 OS · 个人生活控制台</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <!-- 顶部栏 -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">Z</div>
+      <div>
+        <div class="brand-title">佐哥 OS</div>
+        <div class="brand-sub" id="headerDate">加载中...</div>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button class="sync-pill" id="btnSync" title="点击立即同步">
+        <span class="dot" id="syncDot"></span>
+        <span id="syncText">未连接</span>
+      </button>
+      <button class="icon-btn" id="btnSettings" aria-label="设置">⚙️</button>
+    </div>
+  </header>
+
+  <!-- 演示模式提示条 -->
+  <div class="demo-banner hidden" id="demoBanner">
+    <span>当前为本地演示模式，点击配置 GitHub Token 即可直连你的私有大脑仓</span>
+    <button class="btn-mini" id="btnBannerConfig">去连接</button>
+  </div>
+
+  <!-- 主内容区 -->
+  <main class="main-container">
+    <!-- ==================== TAB 1: 今日 ==================== -->
+    <section class="tab-panel active" id="tab-today">
+      <!-- 此刻该干嘛 -->
+      <div class="card hero-card" id="nowCard">
+        <div class="hero-top">
+          <span class="pill pill-live" id="nowBadge">● 此刻</span>
+          <span class="hero-clock" id="liveClock">--:--</span>
+        </div>
+        <h2 class="hero-title" id="nowTitle">加载今日时间轴...</h2>
+        <div class="hero-loc" id="nowLocation"></div>
+        <div class="hero-rule" id="nowRule"></div>
+        <div class="hero-footer">
+          <span class="next-slot" id="nextSlotText">下一时段：--</span>
+          <button class="link-btn" id="btnToggleSchedule">展开全天作息 ▾</button>
+        </div>
+        <div class="schedule-drawer hidden" id="scheduleDrawer"></div>
+      </div>
+
+      <!-- AI 毒舌/督促留言 -->
+      <div class="card ai-card" id="aiCard">
+        <div class="card-head">
+          <span class="card-title">🤖 AI 督促留言</span>
+          <span class="muted small" id="aiMeta">--</span>
+        </div>
+        <p class="ai-text" id="aiText">同步后显示最新提醒...</p>
+      </div>
+
+      <!-- 死线倒计时 -->
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">⏳ 近期硬死线</span>
+          <span class="muted small">P0 优先</span>
+        </div>
+        <div class="deadline-strip" id="deadlineList"></div>
+      </div>
+
+      <!-- 今日必做 -->
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">🎯 今日必做</span>
+          <span class="badge-count" id="taskProgress">0 / 0</span>
+        </div>
+        <div class="progress-bar"><div class="progress-fill" id="taskBar"></div></div>
+        <div class="task-list" id="taskList"></div>
+        <form class="inline-form" id="formAddTask">
+          <input type="text" id="inputNewTask" placeholder="添加一条今日任务..." maxlength="80" />
+          <button type="submit" class="btn-primary btn-sm">添加</button>
+        </form>
+      </div>
+
+      <!-- 每日 4 条防破防红线 -->
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">🛡️ 今日防破防红线</span>
+          <span class="muted small" id="redlineCount">0 / 4</span>
+        </div>
+        <div class="redline-grid" id="redlineGrid"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: 钱包 ==================== -->
+    <section class="tab-panel" id="tab-wallet">
+      <!-- 预算总览 -->
+      <div class="card wallet-hero">
+        <div class="wallet-row">
+          <div>
+            <div class="muted small">本周剩余可用</div>
+            <div class="big-num" id="weekRemain">¥0.00</div>
+          </div>
+          <div class="wallet-right">
+            <div class="muted small">今日还能花（红线 ¥<span id="dailyLimitVal">35</span>）</div>
+            <div class="mid-num" id="todayRemain">¥0.00</div>
+          </div>
+        </div>
+        <div class="progress-bar mt-10"><div class="progress-fill" id="todaySpendBar"></div></div>
+        <div class="wallet-meta">
+          <span>今日已花 <strong id="todaySpent">¥0.00</strong></span>
+          <span>本周预算 <strong id="weekBudget">¥0.00</strong></span>
+          <span>本周已花 <strong id="weekSpent">¥0.00</strong></span>
+        </div>
+        <div class="wallet-note" id="financeNote"></div>
+      </div>
+
+      <!-- 待清负债卡片 -->
+      <div class="card debt-card" id="debtCard">
+        <div class="card-head">
+          <span class="card-title">⚠️ 待清零负债</span>
+          <span class="debt-total" id="debtTotal">¥0.00</span>
+        </div>
+        <div class="debt-list" id="debtList"></div>
+        <button class="btn-success btn-full mt-10" id="btnClearAllDebts">✅ 标记全部已还清 + 已关先用后付</button>
+      </div>
+
+      <!-- 3 秒极速记账 -->
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">⚡ 3 秒极速记账</span>
+          <span class="muted small">点一下直接入账</span>
+        </div>
+        <div class="quick-chips">
+          <button class="chip" data-amount="6" data-label="食堂早饭" data-cat="餐饮">🥟 早饭 ¥6</button>
+          <button class="chip" data-amount="13" data-label="食堂午饭" data-cat="餐饮">🍚 午饭 ¥13</button>
+          <button class="chip" data-amount="13" data-label="食堂晚饭" data-cat="餐饮">🥗 晚饭 ¥13</button>
+          <button class="chip" data-amount="6" data-label="蛋奶加餐" data-cat="餐饮">🥛 蛋奶 ¥6</button>
+        </div>
+        <form class="expense-form" id="formAddExpense">
+          <input type="number" step="0.01" min="0.01" id="expAmount" placeholder="金额 ¥" required />
+          <input type="text" id="expLabel" placeholder="花哪了（如：食堂/买水）" maxlength="30" required />
+          <select id="expCat">
+            <option value="餐饮">餐饮</option>
+            <option value="日用">日用</option>
+            <option value="学习/AI">学习/AI</option>
+            <option value="其他">其他</option>
+          </select>
+          <button type="submit" class="btn-primary">记一笔</button>
+        </form>
+      </div>
+
+      <!-- 本周流水 -->
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">🧾 本周支出流水</span>
+          <span class="muted small" id="expenseCount">0 笔</span>
+        </div>
+        <div class="expense-list" id="expenseList"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: 减脂 ==================== -->
+    <section class="tab-panel" id="tab-fitness">
+      <!-- 体重进度 -->
+      <div class="card fitness-hero">
+        <div class="fit-top">
+          <div>
+            <div class="muted small">当前体重</div>
+            <div class="big-num"><span id="curWeight">--.-</span> <span class="unit">kg</span></div>
+          </div>
+          <div class="fit-stats">
+            <div>目标 <strong id="targetWeight">--.- kg</strong></div>
+            <div>还需减 <strong class="accent-amber" id="remainWeight">--.- kg</strong></div>
+          </div>
+        </div>
+        <div class="progress-bar mt-10"><div class="progress-fill fill-green" id="weightBar"></div></div>
+        <div class="chart-wrap" id="weightChartWrap"></div>
+        <form class="inline-form mt-10" id="formAddWeight">
+          <input type="number" step="0.1" min="40" max="150" id="inputWeight" placeholder="输入今日空腹体重 (kg)" required />
+          <button type="submit" class="btn-primary btn-sm">记录体重</button>
+        </form>
+      </div>
+
+      <!-- 本周爬坡打卡 -->
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">🏃 本周健身房爬坡</span>
+          <span class="badge-count" id="climbStatus">0 / 3</span>
+        </div>
+        <div class="muted small">标准参数：坡度 10–12 · 速度 4.0–4.8 · 35–45 分钟（边走边听喜马拉雅）</div>
+        <div class="climb-circles" id="climbCircles"></div>
+        <button class="btn-success btn-full mt-10" id="btnAddClimb">🔥 完成今天爬坡（+1 打卡）</button>
+        <div class="climb-log" id="climbLog"></div>
+      </div>
+
+      <!-- 防摆烂铁律 -->
+      <div class="card rule-card">
+        <div class="card-title">🧠 防中断铁律</div>
+        <ul class="rule-list" id="fitnessRules"></ul>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: 速记 ==================== -->
+    <section class="tab-panel" id="tab-inbox">
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">📝 随手速记箱（直通电脑 AI）</span>
+          <span class="muted small">同步进 state.json</span>
+        </div>
+        <p class="muted small">上课、食堂、路上想到什么灵感、需求、要让 AI 干的事，随手记在这里，回实验室打开电脑所有 Agent 都能直接看到。</p>
+        <form class="inbox-form" id="formAddInbox">
+          <textarea id="inputInbox" rows="3" placeholder="记一句想法、待办、或留给晚上电脑 AI 的话..." maxlength="300" required></textarea>
+          <div class="inbox-actions">
+            <select id="inboxTag">
+              <option value="给AI">给AI</option>
+              <option value="想法">想法</option>
+              <option value="待办">待办</option>
+              <option value="备忘">备忘</option>
+              <option value="吐槽">吐槽</option>
+            </select>
+            <button type="submit" class="btn-primary">存入速记箱</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">📥 速记记录</span>
+          <span class="muted small" id="inboxCount">0 条</span>
+        </div>
+        <div class="inbox-list" id="inboxList"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 底部导航栏 -->
+  <nav class="bottom-nav">
+    <button class="nav-item active" data-tab="today">
+      <span class="nav-icon">🎯</span>
+      <span class="nav-label">今日</span>
+    </button>
+    <button class="nav-item" data-tab="wallet">
+      <span class="nav-icon">💰</span>
+      <span class="nav-label">钱包</span>
+    </button>
+    <button class="nav-item" data-tab="fitness">
+      <span class="nav-icon">🔥</span>
+      <span class="nav-label">减脂</span>
+    </button>
+    <button class="nav-item" data-tab="inbox">
+      <span class="nav-icon">📝</span>
+      <span class="nav-label">速记</span>
+    </button>
+  </nav>
+
+  <!-- 设置弹窗 -->
+  <div class="modal-backdrop hidden" id="settingsModal">
+    <div class="modal-box">
+      <div class="card-head">
+        <span class="card-title">⚙️ 连接 GitHub 私有大脑仓</span>
+        <button class="icon-btn" id="btnCloseModal">✕</button>
+      </div>
+      <p class="muted small">Token 仅保存在你当前手机浏览器本地，绝不上传至任何第三方服务器。</p>
+      <form id="formSettings" class="settings-form">
+        <label>GitHub 用户名
+          <input type="text" id="cfgOwner" value="yuquan1314" required />
+        </label>
+        <label>私有仓名称
+          <input type="text" id="cfgRepo" value="my-agent-hub" required />
+        </label>
+        <label>数据文件路径
+          <input type="text" id="cfgPath" value="app/state.json" required />
+        </label>
+        <label>GitHub Fine-grained Token (PAT)
+          <input type="password" id="cfgToken" placeholder="粘贴 github_pat_... 或 ghp_..." autocomplete="off" />
+        </label>
+        <div class="help-box">
+          <strong>如何获取安全 Token（1 分钟）：</strong><br />
+          GitHub 网页 → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token → 只勾选 <code>my-agent-hub</code> 仓库 → Permissions 里把 <code>Contents</code> 设为 <strong>Read and write</strong> → 生成并复制粘贴到上面。
+        </div>
+        <div class="modal-btns">
+          <button type="button" class="btn-ghost" id="btnResetLocal">清除本地缓存</button>
+          <button type="submit" class="btn-primary">保存并同步</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast 轻提示 -->
+  <div class="toast hidden" id="toast"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

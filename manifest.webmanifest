@@ -1,0 +1,25 @@
+{
+  "name": "佐哥 OS · 个人生活控制台",
+  "short_name": "佐哥 OS",
+  "description": "跨 AI Agent 双向同步的个人作息、任务、钱包与减脂控制台",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0A0E17",
+  "theme_color": "#0A0E17",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
