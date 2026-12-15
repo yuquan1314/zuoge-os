@@ -36,8 +36,14 @@
 
   <!-- 演示模式提示条 -->
   <div class="demo-banner hidden" id="demoBanner">
-    <span>当前为本地演示模式，点击配置 GitHub Token 即可直连你的私有大脑仓</span>
+    <span>当前为本地演示模式，点击配置 GitHub Token 即可直连你的私有数据仓</span>
     <button class="btn-mini" id="btnBannerConfig">去连接</button>
+  </div>
+
+  <!-- 旧仓迁移一键切换提示条 -->
+  <div class="migrate-banner hidden" id="migrateBanner">
+    <span>🚀 已升级独立私有仓 <code>zuoge-os-data</code>！给现有 Token 勾上新仓权限后点此一键切换</span>
+    <button class="btn-mini btn-mini-blue" id="btnMigrateRepo">一键切换</button>
   </div>
 
   <!-- 主内容区 -->
@@ -213,14 +219,28 @@
 
     <!-- ==================== TAB 4: 速记 ==================== -->
     <section class="tab-panel" id="tab-inbox">
+      <!-- 置顶长期备忘 -->
+      <div class="card pinned-card">
+        <div class="card-head">
+          <span class="card-title">📌 置顶长期备忘（不被刷下去）</span>
+          <span class="muted small" id="pinnedCount">0 条</span>
+        </div>
+        <div class="task-list" id="pinnedList"></div>
+        <form class="inline-form" id="formAddPinned">
+          <input type="text" id="inputPinned" placeholder="添加一条置顶备忘（如：到货待办/长期提醒）..." maxlength="200" required />
+          <button type="submit" class="btn-primary btn-sm">置顶</button>
+        </form>
+      </div>
+
+      <!-- 碎碎念输入框（已放开至 5000 字） -->
       <div class="card">
         <div class="card-head">
-          <span class="card-title">📝 随手速记箱（直通电脑 AI）</span>
-          <span class="muted small">同步进 state.json</span>
+          <span class="card-title">💬 随手碎碎念（直通电脑 AI & 日记素材）</span>
+          <span class="muted small" id="inboxCharCount">0 / 5000</span>
         </div>
-        <p class="muted small">上课、食堂、路上想到什么灵感、需求、要让 AI 干的事，随手记在这里，回实验室打开电脑所有 Agent 都能直接看到。</p>
+        <p class="muted small">语音随便说、记想法或汇报进度，已放开至 5000 字无限制，晚上写 AI 日记时自动帮你汇总。</p>
         <form class="inbox-form" id="formAddInbox">
-          <textarea id="inputInbox" rows="3" placeholder="记一句想法、待办、或留给晚上电脑 AI 的话..." maxlength="300" required></textarea>
+          <textarea id="inputInbox" rows="4" placeholder="记一句想法、汇报进展、或留给晚上电脑 AI 的长段碎碎念..." maxlength="5000" required></textarea>
           <div class="inbox-actions">
             <select id="inboxTag">
               <option value="给AI">给AI</option>
@@ -236,7 +256,7 @@
 
       <div class="card">
         <div class="card-head">
-          <span class="card-title">📥 速记记录</span>
+          <span class="card-title">📥 碎碎念记录</span>
           <span class="muted small" id="inboxCount">0 条</span>
         </div>
         <div class="inbox-list" id="inboxList"></div>
@@ -268,7 +288,7 @@
   <div class="modal-backdrop hidden" id="settingsModal">
     <div class="modal-box">
       <div class="card-head">
-        <span class="card-title">⚙️ 连接 GitHub 私有大脑仓</span>
+        <span class="card-title">⚙️ 连接 GitHub 独立私有数据仓</span>
         <button class="icon-btn" id="btnCloseModal">✕</button>
       </div>
       <p class="muted small">Token 仅保存在你当前手机浏览器本地，绝不上传至任何第三方服务器。</p>
@@ -276,18 +296,18 @@
         <label>GitHub 用户名
           <input type="text" id="cfgOwner" value="yuquan1314" required />
         </label>
-        <label>私有仓名称
-          <input type="text" id="cfgRepo" value="my-agent-hub" required />
+        <label>独立数据私有仓名称
+          <input type="text" id="cfgRepo" value="zuoge-os-data" required />
         </label>
         <label>数据文件路径
-          <input type="text" id="cfgPath" value="app/state.json" required />
+          <input type="text" id="cfgPath" value="state.json" required />
         </label>
         <label>GitHub Fine-grained Token (PAT)
           <input type="password" id="cfgToken" placeholder="粘贴 github_pat_... 或 ghp_..." autocomplete="off" />
         </label>
         <div class="help-box">
-          <strong>如何获取安全 Token（1 分钟）：</strong><br />
-          GitHub 网页 → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token → 只勾选 <code>my-agent-hub</code> 仓库 → Permissions 里把 <code>Contents</code> 设为 <strong>Read and write</strong> → 生成并复制粘贴到上面。
+          <strong>如何配置安全 Token（1 分钟）：</strong><br />
+          GitHub 网页 → Settings → Developer settings → Personal access tokens → Fine-grained tokens → 编辑或新建 Token → 只勾选 <code>zuoge-os-data</code> 仓库 → Permissions 里把 <code>Contents</code> 设为 <strong>Read and write</strong> → 保存即可。
         </div>
         <div class="modal-btns">
           <button type="button" class="btn-ghost" id="btnResetLocal">清除本地缓存</button>

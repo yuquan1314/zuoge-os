@@ -161,6 +161,48 @@ html, body {
   cursor: pointer;
 }
 
+.migrate-banner {
+  position: relative;
+  z-index: 10;
+  margin: 10px 14px 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: #bae6fd;
+}
+
+.migrate-banner code {
+  background: rgba(255, 255, 255, 0.12);
+  padding: 1px 5px;
+  border-radius: 4px;
+  color: #ffffff;
+}
+
+.btn-mini-blue {
+  background: var(--blue);
+  color: #04101d;
+}
+
+.pinned-card {
+  border-color: rgba(245, 158, 11, 0.35);
+  background: linear-gradient(155deg, rgba(245, 158, 11, 0.09), rgba(18, 24, 38, 0.94) 55%);
+}
+
+.pin-btn {
+  border: none;
+  background: transparent;
+  color: var(--amber);
+  font-size: 13px;
+  padding: 2px 5px;
+  cursor: pointer;
+}
+
 /* 主容器 */
 .main-container {
   position: relative;

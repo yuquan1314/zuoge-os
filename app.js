@@ -15,7 +15,7 @@
     aiMessage: {
       date: todayStr(),
       author: 'AI 管家',
-      text: '点右上角 ⚙️ 填入你的 GitHub Fine-grained Token，即可直连私有仓 my-agent-hub/app/state.json 实现跨 Agent 双向同步！'
+      text: '点右上角 ⚙️ 填入你的 GitHub Fine-grained Token，即可直连独立私有数据仓 zuoge-os-data/state.json 实现跨 Agent 双向同步！'
     },
     schedule: [
       { id: 's1', start: '08:30', end: '12:00', title: '上午专注工作块', location: '实验室', rule: '专注主线任务，不开游戏', tag: 'focus' },
@@ -59,6 +59,9 @@
         '下班/离开实验室直接去运动，不先回寝室沾床。'
       ]
     },
+    pinnedMemos: [
+      { id: 'pm-demo', title: '置顶长期备忘示例：重要提醒永远钉在顶部不被刷下去', done: false, createdAt: todayStr() }
+    ],
     inbox: []
   };
 
@@ -115,12 +118,12 @@
       const raw = JSON.parse(localStorage.getItem(CFG_KEY) || '{}');
       return {
         owner: raw.owner || 'yuquan1314',
-        repo: raw.repo || 'my-agent-hub',
-        path: raw.path || 'app/state.json',
+        repo: raw.repo || 'zuoge-os-data',
+        path: raw.path || 'state.json',
         token: raw.token || ''
       };
     } catch {
-      return { owner: 'yuquan1314', repo: 'my-agent-hub', path: 'app/state.json', token: '' };
+      return { owner: 'yuquan1314', repo: 'zuoge-os-data', path: 'state.json', token: '' };
     }
   }
 
@@ -163,6 +166,9 @@
     pill.className = `sync-pill ${status}`;
     document.getElementById('syncText').textContent = text;
     document.getElementById('demoBanner').classList.toggle('hidden', Boolean(cfg.token));
+    const isOldRepo = Boolean(cfg.token) && cfg.repo === 'my-agent-hub';
+    const mig = document.getElementById('migrateBanner');
+    if (mig) mig.classList.toggle('hidden', !isOldRepo);
   }
 
   // ========== GitHub 私有仓双向同步 ==========
@@ -231,6 +237,7 @@
     merged.fitness.weights = dedupByKey(remote.fitness?.weights, local.fitness?.weights, (w) => w.date)
       .sort((a, b) => a.date.localeCompare(b.date));
     merged.fitness.climbs = dedupByKey(remote.fitness?.climbs, local.fitness?.climbs, (c) => c.id);
+    merged.pinnedMemos = dedupByKey(remote.pinnedMemos, local.pinnedMemos, (p) => p.id);
     merged.inbox = dedupByKey(remote.inbox, local.inbox, (i) => i.id);
     merged.tasks = dedupByKey(remote.tasks, local.tasks, (t) => t.id);
     if (local.redlines?.date === todayStr()) {
@@ -561,18 +568,36 @@
     `;
   }
 
+  function renderPinnedMemos() {
+    const list = state.pinnedMemos || [];
+    const activeCnt = list.filter((p) => !p.done).length;
+    document.getElementById('pinnedCount').textContent = `${activeCnt} 条待办`;
+    const el = document.getElementById('pinnedList');
+    el.innerHTML = list.map((p) => `
+      <div class="task-item ${p.done ? 'done' : ''}" data-pid="${esc(p.id)}">
+        <div class="check-box">${p.done ? '✓' : ''}</div>
+        <div class="task-text">${esc(p.title)}</div>
+        <button class="task-del" data-pdel="${esc(p.id)}" title="删除">✕</button>
+      </div>
+    `).join('') || '<div class="muted small">暂无置顶备忘，在下面添加一条永远不被刷下去的长期提醒</div>';
+  }
+
   function renderInbox() {
+    renderPinnedMemos();
     const items = (state.inbox || []).slice().reverse();
     document.getElementById('inboxCount').textContent = `${items.length} 条`;
     document.getElementById('inboxList').innerHTML = items.map((it) => `
       <div class="inbox-item">
         <div class="inbox-item-top">
           <span><span class="task-tag">${esc(it.tag || '备忘')}</span> ${esc(it.time || '')}</span>
-          <button class="task-del" data-indel="${esc(it.id)}" title="删除">✕</button>
+          <span>
+            <button class="pin-btn" data-inpin="${esc(it.id)}" title="提升为置顶备忘">📌</button>
+            <button class="task-del" data-indel="${esc(it.id)}" title="删除">✕</button>
+          </span>
         </div>
         <div class="inbox-text">${esc(it.text)}</div>
       </div>
-    `).join('') || '<div class="muted small">还没有速记，想到啥随时写下来交给电脑 AI</div>';
+    `).join('') || '<div class="muted small">还没有碎碎念，想到啥随时写下来交给电脑 AI</div>';
   }
 
   function renderAll() {
@@ -730,6 +755,47 @@
       showToast('🔥 爬坡 +1！干得漂亮！');
     });
 
+    // 置顶备忘：新增、勾选、删除
+    document.getElementById('formAddPinned').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('inputPinned');
+      const title = input.value.trim();
+      if (!title) return;
+      state.pinnedMemos = state.pinnedMemos || [];
+      state.pinnedMemos.unshift({ id: `pm-${Date.now()}`, title, done: false, createdAt: todayStr() });
+      input.value = '';
+      saveLocalState();
+      renderPinnedMemos();
+      showToast('📌 已置顶长期备忘');
+    });
+
+    document.getElementById('pinnedList').addEventListener('click', (e) => {
+      const delId = e.target.dataset.pdel;
+      if (delId) {
+        state.pinnedMemos = (state.pinnedMemos || []).filter((p) => p.id !== delId);
+        saveLocalState();
+        renderPinnedMemos();
+        return;
+      }
+      const row = e.target.closest('.task-item');
+      if (!row) return;
+      const p = (state.pinnedMemos || []).find((x) => x.id === row.dataset.pid);
+      if (p) {
+        p.done = !p.done;
+        saveLocalState();
+        renderPinnedMemos();
+      }
+    });
+
+    // 速记箱字数实时统计（5000 字）
+    const inboxInput = document.getElementById('inputInbox');
+    const charCount = document.getElementById('inboxCharCount');
+    if (inboxInput && charCount) {
+      inboxInput.addEventListener('input', () => {
+        charCount.textContent = `${inboxInput.value.length} / 5000`;
+      });
+    }
+
     // 速记箱
     document.getElementById('formAddInbox').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -740,18 +806,45 @@
       state.inbox = state.inbox || [];
       state.inbox.push({ id: `in-${Date.now()}`, time: `${todayStr()} ${nowTimeStr()}`, tag, text });
       input.value = '';
+      if (charCount) charCount.textContent = '0 / 5000';
       saveLocalState();
       renderInbox();
-      showToast('📥 已存入速记箱，电脑 AI 拉取即可看到');
+      showToast('📥 已存入独立数据仓，电脑 AI 拉取即可看到');
     });
 
     document.getElementById('inboxList').addEventListener('click', (e) => {
+      const pinId = e.target.dataset.inpin;
+      if (pinId) {
+        const it = (state.inbox || []).find((x) => x.id === pinId);
+        if (it) {
+          state.pinnedMemos = state.pinnedMemos || [];
+          state.pinnedMemos.unshift({ id: `pm-${Date.now()}`, title: it.text.slice(0, 200), done: false, createdAt: todayStr() });
+          saveLocalState();
+          renderPinnedMemos();
+          showToast('📌 已复制为置顶长期备忘');
+        }
+        return;
+      }
       const id = e.target.dataset.indel;
       if (!id) return;
       state.inbox = (state.inbox || []).filter((x) => x.id !== id);
       saveLocalState();
       renderInbox();
     });
+
+    // 旧仓一键切到新独立数据仓 zuoge-os-data
+    const btnMig = document.getElementById('btnMigrateRepo');
+    if (btnMig) {
+      btnMig.addEventListener('click', async () => {
+        saveCfg({ ...cfg, repo: 'zuoge-os-data', path: 'state.json' });
+        localStorage.removeItem(SHA_KEY);
+        remoteSha = '';
+        isDirty = false;
+        localStorage.setItem(DIRTY_KEY, '0');
+        showToast('🚀 已切换至 zuoge-os-data，正在拉取...');
+        await pullFromGitHub(false);
+      });
+    }
 
     // 手动同步按钮
     document.getElementById('btnSync').addEventListener('click', () => {
