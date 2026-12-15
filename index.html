@@ -21,7 +21,7 @@
     <div class="brand">
       <div class="brand-badge">Z</div>
       <div>
-        <div class="brand-title">佐哥 OS</div>
+        <div class="brand-title">佐哥 OS <span class="ver-tag">V3</span></div>
         <div class="brand-sub" id="headerDate">加载中...</div>
       </div>
     </div>
@@ -46,6 +46,12 @@
     <button class="btn-mini btn-mini-blue" id="btnMigrateRepo">一键切换</button>
   </div>
 
+  <!-- Token 快到期提示条 -->
+  <div class="demo-banner hidden" id="tokenExpireBanner">
+    <span id="tokenExpireText">Token 即将到期，请抽空重新生成替换</span>
+    <button class="btn-mini" id="btnRenewConfig">去更新</button>
+  </div>
+
   <!-- 主内容区 -->
   <main class="main-container">
     <!-- ==================== TAB 1: 今日 ==================== -->
@@ -66,7 +72,26 @@
         <div class="schedule-drawer hidden" id="scheduleDrawer"></div>
       </div>
 
-      <!-- AI 毒舌/督促留言 -->
+      <!-- 游戏化：今日通关分 & 连续守约 -->
+      <div class="card score-card">
+        <div class="score-left">
+          <div class="score-ring" id="scoreRing">
+            <span class="score-num" id="todayScore">0</span>
+            <span class="score-sub">分</span>
+          </div>
+          <div>
+            <div class="rank-badge" id="rankBadge">黑铁起步</div>
+            <div class="muted small" id="scoreBreakdown">任务 0 · 红线 0 · 预算 20</div>
+          </div>
+        </div>
+        <div class="score-right">
+          <div class="streak-num">🔥 <span id="streakDays">0</span> 天连胜</div>
+          <div class="muted small">最高 <span id="streakBest">0</span> 天</div>
+          <button class="btn-mini btn-mini-green mt-6" id="btnCheckinDay">今日结算</button>
+        </div>
+      </div>
+
+      <!-- AI 督促留言 -->
       <div class="card ai-card" id="aiCard">
         <div class="card-head">
           <span class="card-title">🤖 AI 督促留言</span>
@@ -88,12 +113,15 @@
       <div class="card">
         <div class="card-head">
           <span class="card-title">🎯 今日必做</span>
-          <span class="badge-count" id="taskProgress">0 / 0</span>
+          <div class="head-right">
+            <span class="badge-count" id="taskProgress">0 / 0</span>
+            <button class="link-btn" id="btnArchiveDoneTasks">归档已完成</button>
+          </div>
         </div>
         <div class="progress-bar"><div class="progress-fill" id="taskBar"></div></div>
         <div class="task-list" id="taskList"></div>
         <form class="inline-form" id="formAddTask">
-          <input type="text" id="inputNewTask" placeholder="添加一条今日任务..." maxlength="80" />
+          <input type="text" id="inputNewTask" placeholder="添加一条今日任务..." maxlength="100" />
           <button type="submit" class="btn-primary btn-sm">添加</button>
         </form>
       </div>
@@ -101,7 +129,7 @@
       <!-- 每日 4 条防破防红线 -->
       <div class="card">
         <div class="card-head">
-          <span class="card-title">🛡️ 今日防破防红线</span>
+          <span class="card-title">🛡️ 今日防破防红线（每条 +10 分）</span>
           <span class="muted small" id="redlineCount">0 / 4</span>
         </div>
         <div class="redline-grid" id="redlineGrid"></div>
@@ -110,7 +138,7 @@
 
     <!-- ==================== TAB 2: 钱包 ==================== -->
     <section class="tab-panel" id="tab-wallet">
-      <!-- 预算总览 -->
+      <!-- 预算与 AI 基金池总览 -->
       <div class="card wallet-hero">
         <div class="wallet-row">
           <div>
@@ -118,7 +146,7 @@
             <div class="big-num" id="weekRemain">¥0.00</div>
           </div>
           <div class="wallet-right">
-            <div class="muted small">今日还能花（红线 ¥<span id="dailyLimitVal">35</span>）</div>
+            <div class="muted small">今日还能花（红线 ¥<span id="dailyLimitVal">33</span>）</div>
             <div class="mid-num" id="todayRemain">¥0.00</div>
           </div>
         </div>
@@ -128,17 +156,45 @@
           <span>本周预算 <strong id="weekBudget">¥0.00</strong></span>
           <span>本周已花 <strong id="weekSpent">¥0.00</strong></span>
         </div>
+
+        <div class="pool-strip">
+          <div>
+            <span class="muted small">🏦 攒钱 / AI 基金池</span>
+            <div class="pool-num" id="savingsPoolVal">¥0.00</div>
+          </div>
+          <div class="pool-btns">
+            <button class="btn-mini btn-mini-blue" id="btnOpenIncome">+ 记收入</button>
+            <button class="btn-mini btn-mini-green" id="btnNewWeek">🔄 开新一周</button>
+          </div>
+        </div>
+
         <div class="wallet-note" id="financeNote"></div>
       </div>
 
-      <!-- 待清负债卡片 -->
-      <div class="card debt-card" id="debtCard">
+      <!-- 固定月度订阅台账 -->
+      <div class="card">
         <div class="card-head">
-          <span class="card-title">⚠️ 待清零负债</span>
+          <span class="card-title">📅 月度固定订阅台账</span>
+          <span class="muted small" id="subSummary">实付 ¥0/月</span>
+        </div>
+        <div class="sub-list" id="subList"></div>
+        <form class="sub-form mt-10" id="formAddSub">
+          <input type="text" id="subName" placeholder="新订阅项（如：云盘/工具）" maxlength="30" required />
+          <input type="number" step="0.1" min="0" id="subCost" placeholder="¥/月" required />
+          <button type="submit" class="btn-primary btn-sm">添加</button>
+        </form>
+      </div>
+
+      <!-- 负债卡片（清零后自动收起为绿条） -->
+      <div class="card debt-card" id="debtCard">
+        <div class="card-head clickable" id="debtToggleHead">
+          <span class="card-title" id="debtHeading">⚠️ 待清零负债</span>
           <span class="debt-total" id="debtTotal">¥0.00</span>
         </div>
-        <div class="debt-list" id="debtList"></div>
-        <button class="btn-success btn-full mt-10" id="btnClearAllDebts">✅ 标记全部已还清 + 已关先用后付</button>
+        <div id="debtBody">
+          <div class="debt-list" id="debtList"></div>
+          <button class="btn-success btn-full mt-10" id="btnClearAllDebts">✅ 标记全部已还清 + 已关先用后付</button>
+        </div>
       </div>
 
       <!-- 3 秒极速记账 -->
@@ -148,30 +204,35 @@
           <span class="muted small">点一下直接入账</span>
         </div>
         <div class="quick-chips">
-          <button class="chip" data-amount="6" data-label="食堂早饭" data-cat="餐饮">🥟 早饭 ¥6</button>
+          <button class="chip" data-amount="4" data-label="食堂早饭" data-cat="餐饮">🥚 早饭 ¥4</button>
           <button class="chip" data-amount="13" data-label="食堂午饭" data-cat="餐饮">🍚 午饭 ¥13</button>
           <button class="chip" data-amount="13" data-label="食堂晚饭" data-cat="餐饮">🥗 晚饭 ¥13</button>
           <button class="chip" data-amount="6" data-label="蛋奶加餐" data-cat="餐饮">🥛 蛋奶 ¥6</button>
         </div>
         <form class="expense-form" id="formAddExpense">
           <input type="number" step="0.01" min="0.01" id="expAmount" placeholder="金额 ¥" required />
-          <input type="text" id="expLabel" placeholder="花哪了（如：食堂/买水）" maxlength="30" required />
+          <input type="text" id="expLabel" placeholder="花哪了（如：食堂/买水）" maxlength="40" required />
           <select id="expCat">
             <option value="餐饮">餐饮</option>
             <option value="日用">日用</option>
-            <option value="学习/AI">学习/AI</option>
+            <option value="订阅/AI">订阅/AI</option>
+            <option value="学习/硬件">学习/硬件</option>
             <option value="其他">其他</option>
           </select>
           <button type="submit" class="btn-primary">记一笔</button>
         </form>
       </div>
 
-      <!-- 本周流水 -->
+      <!-- 支出流水（支持本周 / 月度统计切换） -->
       <div class="card">
         <div class="card-head">
-          <span class="card-title">🧾 本周支出流水</span>
-          <span class="muted small" id="expenseCount">0 笔</span>
+          <span class="card-title">🧾 支出流水</span>
+          <div class="seg-tabs" id="walletFilterTabs">
+            <button class="seg-btn active" data-scope="week">本周</button>
+            <button class="seg-btn" data-scope="month">本月统计</button>
+          </div>
         </div>
+        <div class="month-summary hidden" id="monthSummary"></div>
         <div class="expense-list" id="expenseList"></div>
       </div>
     </section>
@@ -198,16 +259,48 @@
         </form>
       </div>
 
-      <!-- 本周爬坡打卡 -->
+      <!-- 本周多运动打卡 -->
       <div class="card">
         <div class="card-head">
-          <span class="card-title">🏃 本周健身房爬坡</span>
+          <span class="card-title">🏃 本周运动打卡</span>
           <span class="badge-count" id="climbStatus">0 / 3</span>
         </div>
-        <div class="muted small">标准参数：坡度 10–12 · 速度 4.0–4.8 · 35–45 分钟（边走边听喜马拉雅）</div>
         <div class="climb-circles" id="climbCircles"></div>
-        <button class="btn-success btn-full mt-10" id="btnAddClimb">🔥 完成今天爬坡（+1 打卡）</button>
+        <div class="workout-types" id="workoutTypes">
+          <button type="button" class="wtype-chip active" data-type="健身房爬坡">🏃 健身房爬坡</button>
+          <button type="button" class="wtype-chip" data-type="跳绳">🪢 跳绳</button>
+          <button type="button" class="wtype-chip" data-type="上肢核心力量">💪 上肢力量</button>
+          <button type="button" class="wtype-chip" data-type="快走">🚶 快走</button>
+        </div>
+        <form class="workout-form mt-10" id="formAddWorkout">
+          <input type="number" min="5" max="240" id="workoutMins" value="40" placeholder="分钟" required />
+          <input type="text" id="workoutNote" placeholder="备注（如：坡12 速4.5）" maxlength="40" />
+          <button type="submit" class="btn-success btn-sm">🔥 +1 打卡</button>
+        </form>
         <div class="climb-log" id="climbLog"></div>
+      </div>
+
+      <!-- 📏 9 项身体围度档案卡 -->
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">📏 身体围度档案（选码 & 减脂维度）</span>
+          <button class="link-btn" id="btnToggleMeasure">录入 / 展开 ▾</button>
+        </div>
+        <div class="measure-summary" id="measureSummary">尚未录入，软皮尺到货后点右上角展开填写</div>
+        <form class="measure-form hidden" id="formAddMeasure">
+          <div class="measure-grid">
+            <label>净胸围 (cm)<input type="number" step="0.5" id="mChest" placeholder="cm" /></label>
+            <label>净腹围 (cm)<input type="number" step="0.5" id="mBelly" placeholder="肚脐一圈" /></label>
+            <label>肩宽 (cm)<input type="number" step="0.5" id="mShoulder" placeholder="cm" /></label>
+            <label>理想衣长 (cm)<input type="number" step="0.5" id="mTopLen" placeholder="65-69" /></label>
+            <label>裤腰围 (cm)<input type="number" step="0.5" id="mWaist" placeholder="系裤带处" /></label>
+            <label>净臀围 (cm)<input type="number" step="0.5" id="mHip" placeholder="最宽处" /></label>
+            <label>净大腿围 (cm)<input type="number" step="0.5" id="mThigh" placeholder="最粗处" /></label>
+            <label>理想裤长 (cm)<input type="number" step="0.5" id="mPantsLen" placeholder="94-99" /></label>
+            <label>净脚长 (mm)<input type="number" step="1" id="mFoot" placeholder="毫米如255" /></label>
+          </div>
+          <button type="submit" class="btn-primary btn-full mt-10">保存本次围度（同步给 AI 选码）</button>
+        </form>
       </div>
 
       <!-- 防摆烂铁律 -->
@@ -232,13 +325,13 @@
         </form>
       </div>
 
-      <!-- 碎碎念输入框（已放开至 5000 字） -->
+      <!-- 碎碎念输入框（5000 字） -->
       <div class="card">
         <div class="card-head">
-          <span class="card-title">💬 随手碎碎念（直通电脑 AI & 日记素材）</span>
+          <span class="card-title">💬 随手碎碎念（AI 日记素材池）</span>
           <span class="muted small" id="inboxCharCount">0 / 5000</span>
         </div>
-        <p class="muted small">语音随便说、记想法或汇报进度，已放开至 5000 字无限制，晚上写 AI 日记时自动帮你汇总。</p>
+        <p class="muted small">随时随地语音畅聊、记想法、汇报进度（已放开至 5000 字），收工写 AI 日记时自动帮你汇总归档。</p>
         <form class="inbox-form" id="formAddInbox">
           <textarea id="inputInbox" rows="4" placeholder="记一句想法、汇报进展、或留给晚上电脑 AI 的长段碎碎念..." maxlength="5000" required></textarea>
           <div class="inbox-actions">
@@ -249,15 +342,19 @@
               <option value="备忘">备忘</option>
               <option value="吐槽">吐槽</option>
             </select>
-            <button type="submit" class="btn-primary">存入速记箱</button>
+            <button type="submit" class="btn-primary">存入素材池</button>
           </div>
         </form>
       </div>
 
+      <!-- 碎碎念记录（待整理 / 已归档分栏） -->
       <div class="card">
         <div class="card-head">
           <span class="card-title">📥 碎碎念记录</span>
-          <span class="muted small" id="inboxCount">0 条</span>
+          <div class="seg-tabs" id="inboxFilterTabs">
+            <button class="seg-btn active" data-filter="active">待整理 (<span id="inboxActiveCnt">0</span>)</button>
+            <button class="seg-btn" data-filter="archived">已入日记 (<span id="inboxArchivedCnt">0</span>)</button>
+          </div>
         </div>
         <div class="inbox-list" id="inboxList"></div>
       </div>
@@ -305,6 +402,9 @@
         <label>GitHub Fine-grained Token (PAT)
           <input type="password" id="cfgToken" placeholder="粘贴 github_pat_... 或 ghp_..." autocomplete="off" />
         </label>
+        <label>Token 到期日期备忘（提前 7 天提醒续期，防突然断连）
+          <input type="date" id="cfgTokenExpire" value="2027-03-14" />
+        </label>
         <div class="help-box">
           <strong>如何配置安全 Token（1 分钟）：</strong><br />
           GitHub 网页 → Settings → Developer settings → Personal access tokens → Fine-grained tokens → 编辑或新建 Token → 只勾选 <code>zuoge-os-data</code> 仓库 → Permissions 里把 <code>Contents</code> 设为 <strong>Read and write</strong> → 保存即可。
@@ -313,6 +413,31 @@
           <button type="button" class="btn-ghost" id="btnResetLocal">清除本地缓存</button>
           <button type="submit" class="btn-primary">保存并同步</button>
         </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 记收入 / 新一周弹窗 -->
+  <div class="modal-backdrop hidden" id="incomeModal">
+    <div class="modal-box">
+      <div class="card-head">
+        <span class="card-title">💵 记录一笔收入</span>
+        <button class="icon-btn" id="btnCloseIncome">✕</button>
+      </div>
+      <form id="formAddIncome" class="settings-form">
+        <label>金额 (¥)
+          <input type="number" step="0.01" min="0.01" id="incAmount" placeholder="如：368 或 50" required />
+        </label>
+        <label>来源说明
+          <input type="text" id="incLabel" placeholder="如：周生活费 / 临时红包 / 报销" maxlength="40" required />
+        </label>
+        <label>存入去向
+          <select id="incTarget">
+            <option value="budget">加入本周可用预算</option>
+            <option value="pool">直接存入「攒钱 / AI 基金池」</option>
+          </select>
+        </label>
+        <button type="submit" class="btn-success btn-full mt-6">确认入账</button>
       </form>
     </div>
   </div>
