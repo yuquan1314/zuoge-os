@@ -450,7 +450,7 @@
     document.getElementById('todayScore').textContent = sc.total;
     document.getElementById('rankBadge').textContent = sc.rank;
     document.getElementById('scoreBreakdown').textContent =
-      `任务 ${sc.taskScore}/40 · 红线 ${sc.rlScore}/40 · 预算 ${sc.budgetScore}/20`;
+      `任务 ${sc.taskScore} · 红线 ${sc.rlScore} · 预算 ${sc.budgetScore}`;
     const st = state.streak || { currentDays: 0, bestDays: 0, lastCheckDate: '' };
     document.getElementById('streakDays').textContent = st.currentDays || 0;
     document.getElementById('streakBest').textContent = st.bestDays || 0;
@@ -567,8 +567,8 @@
     const unpaid = debts.filter((d) => !d.paid).reduce((s, d) => s + Number(d.amount || 0), 0);
     const debtCard = document.getElementById('debtCard');
     debtCard.classList.toggle('all-paid', unpaid <= 0);
-    document.getElementById('debtHeading').textContent = unpaid <= 0 ? '✅ 信用负债状态（点此展开历史）' : '⚠️ 待清零负债';
-    document.getElementById('debtTotal').textContent = unpaid <= 0 ? '¥0.00 无债一身轻 🎉' : `¥${unpaid.toFixed(2)}`;
+    document.getElementById('debtHeading').textContent = unpaid <= 0 ? '✅ 0 负债（点此看历史）' : '⚠️ 待清零负债';
+    document.getElementById('debtTotal').textContent = unpaid <= 0 ? '¥0.00 无债 🎉' : `¥${unpaid.toFixed(2)}`;
     document.getElementById('btnClearAllDebts').classList.toggle('hidden', unpaid <= 0);
     document.getElementById('debtBody').classList.toggle('hidden', unpaid <= 0 && !debtExpanded);
     document.getElementById('debtList').innerHTML = debts.map((d) => `
@@ -640,6 +640,7 @@
     document.getElementById('climbStatus').textContent =
       workouts.length >= targetC ? `${workouts.length} / ${targetC} 🏆 已达标` : `${workouts.length} / ${targetC}`;
 
+    const shortType = (t) => ({ '健身房爬坡': '爬坡', '上肢核心力量': '力量', '跳绳': '跳绳', '快走': '快走' }[t] || String(t || '运动').slice(0, 3));
     const orbs = [];
     for (let i = 0; i < targetC; i++) {
       const done = i < workouts.length;
@@ -647,7 +648,7 @@
       orbs.push(`
         <div class="climb-orb ${done ? 'done' : ''}">
           <div style="font-size:17px">${done ? '🔥' : i + 1}</div>
-          <div>${done ? esc((w.type || '运动').slice(0, 4)) : '待打卡'}</div>
+          <div>${done ? esc(shortType(w.type)) : '待打卡'}</div>
         </div>
       `);
     }
@@ -1052,11 +1053,19 @@
     });
 
     // 减脂：多运动打卡
+    const workoutHints = {
+      '健身房爬坡': '备注（如：坡12 速4.5）',
+      '跳绳': '备注（如：1500个 分组）',
+      '上肢核心力量': '备注（如：推胸+下拉+平板）',
+      '快走': '备注（如：操场5公里）'
+    };
     document.getElementById('workoutTypes').addEventListener('click', (e) => {
       const btn = e.target.closest('.wtype-chip');
       if (!btn) return;
       selectedWorkoutType = btn.dataset.type;
       document.querySelectorAll('.wtype-chip').forEach((b) => b.classList.toggle('active', b === btn));
+      const noteEl = document.getElementById('workoutNote');
+      if (noteEl) noteEl.placeholder = workoutHints[selectedWorkoutType] || '备注（可选）';
     });
 
     document.getElementById('formAddWorkout').addEventListener('submit', (e) => {
@@ -1088,7 +1097,7 @@
     // 减脂：9 项围度录入
     document.getElementById('btnToggleMeasure').addEventListener('click', (e) => {
       const hidden = document.getElementById('formAddMeasure').classList.toggle('hidden');
-      e.target.textContent = hidden ? '录入 / 展开 ▾' : '收起表单 ▴';
+      e.target.textContent = hidden ? '录入 ▾' : '收起 ▴';
     });
 
     document.getElementById('formAddMeasure').addEventListener('submit', (e) => {
@@ -1113,7 +1122,7 @@
       if (idx >= 0) state.fitness.measurements[idx] = { ...state.fitness.measurements[idx], ...rec };
       else state.fitness.measurements.push(rec);
       document.getElementById('formAddMeasure').classList.add('hidden');
-      document.getElementById('btnToggleMeasure').textContent = '录入 / 展开 ▾';
+      document.getElementById('btnToggleMeasure').textContent = '录入 ▾';
       saveLocalState();
       renderMeasurements();
       showToast('📏 身体围度已保存并同步给 AI！');

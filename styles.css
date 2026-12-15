@@ -229,7 +229,7 @@ html, body {
 .hero-loc { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
 .hero-rule { font-size: 13px; line-height: 1.5; padding: 9px 11px; border-radius: 10px; background: rgba(255, 255, 255, 0.04); border-left: 3px solid var(--blue); }
 .hero-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; font-size: 12px; color: var(--muted); }
-.link-btn { border: none; background: transparent; color: var(--blue); font-size: 12px; font-weight: 600; cursor: pointer; padding: 2px 4px; }
+.link-btn { border: none; background: transparent; color: var(--blue); font-size: 12px; font-weight: 600; cursor: pointer; padding: 2px 4px; white-space: nowrap; flex-shrink: 0; }
 
 .schedule-drawer { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 7px; }
 .slot-row { display: flex; gap: 10px; padding: 7px 9px; border-radius: 10px; background: rgba(255, 255, 255, 0.025); font-size: 12px; }
@@ -262,8 +262,8 @@ html, body {
 .score-num { font-size: 20px; font-weight: 800; line-height: 1; }
 .score-sub { font-size: 10px; color: var(--muted); }
 .rank-badge { font-size: 14px; font-weight: 800; color: #a7f3d0; margin-bottom: 2px; }
-.score-right { text-align: right; }
-.streak-num { font-size: 15px; font-weight: 800; color: var(--amber); }
+.score-right { text-align: right; flex-shrink: 0; }
+.streak-num { font-size: 15px; font-weight: 800; color: var(--amber); white-space: nowrap; }
 
 /* AI 留言 */
 .ai-card { border-color: rgba(167, 139, 250, 0.25); }
@@ -345,7 +345,7 @@ html, body {
 
 .debt-card { border-color: rgba(244, 63, 94, 0.35); background: rgba(244, 63, 94, 0.06); }
 .debt-card.all-paid { border-color: rgba(16, 185, 129, 0.35); background: rgba(16, 185, 129, 0.07); }
-.debt-total { font-size: 14px; font-weight: 800; color: var(--red); }
+.debt-total { font-size: 14px; font-weight: 800; color: var(--red); white-space: nowrap; flex-shrink: 0; }
 .debt-card.all-paid .debt-total { color: var(--green); }
 .debt-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
 .debt-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-radius: 10px; background: rgba(0, 0, 0, 0.22); font-size: 13px; cursor: pointer; }
