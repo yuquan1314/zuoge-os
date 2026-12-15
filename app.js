@@ -619,12 +619,12 @@
   }
 
   function renderFitness() {
-    const u = state.user || { startWeightKg: 85.7, targetWeightKg: 62 };
+    const u = state.user || { startWeightKg: 80, targetWeightKg: 65 };
     const fit = state.fitness;
     const weights = (fit.weights || []).slice().sort((a, b) => a.date.localeCompare(b.date));
-    const cur = weights.length ? Number(weights[weights.length - 1].kg) : Number(u.startWeightKg || 85.7);
-    const start = Number(u.startWeightKg || 85.7);
-    const target = Number(u.targetWeightKg || 62);
+    const cur = weights.length ? Number(weights[weights.length - 1].kg) : Number(u.startWeightKg || 80);
+    const start = Number(u.startWeightKg || 80);
+    const target = Number(u.targetWeightKg || 65);
     const remain = Math.max(0, cur - target);
     const pct = Math.max(0, Math.min(100, Math.round(((start - cur) / Math.max(1, start - target)) * 100)));
 
