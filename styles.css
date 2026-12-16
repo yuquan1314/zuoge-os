@@ -323,7 +323,7 @@ html, body {
   gap: 8px;
 }
 .pool-num { font-size: 19px; font-weight: 800; color: #6ee7b7; }
-.pool-btns { display: flex; gap: 6px; }
+.pool-btns { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
 
 .wallet-note { margin-top: 9px; font-size: 12px; color: var(--muted); line-height: 1.45; padding-top: 8px; border-top: 1px dashed var(--border); }
 
@@ -358,6 +358,7 @@ html, body {
 .expense-list { display: flex; flex-direction: column; gap: 7px; }
 .exp-item { display: flex; justify-content: space-between; align-items: center; padding: 9px 10px; border-radius: 10px; background: var(--surface-2); font-size: 13px; }
 .exp-amt { font-weight: 700; color: var(--amber); margin-right: 6px; }
+.inc-amt { font-weight: 700; color: var(--green); margin-right: 6px; }
 .month-summary { margin-bottom: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.22); font-size: 12.5px; line-height: 1.6; }
 
 /* 分段切换胶囊 */

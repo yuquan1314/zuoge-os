@@ -21,7 +21,7 @@
     <div class="brand">
       <div class="brand-badge">Z</div>
       <div>
-        <div class="brand-title">佐哥 OS <span class="ver-tag">V3.2</span></div>
+        <div class="brand-title">佐哥 OS <span class="ver-tag">V3.3</span></div>
         <div class="brand-sub" id="headerDate">加载中...</div>
       </div>
     </div>
@@ -163,8 +163,9 @@
             <div class="pool-num" id="savingsPoolVal">¥0.00</div>
           </div>
           <div class="pool-btns">
-            <button class="btn-mini btn-mini-blue" id="btnOpenIncome">+ 记收入</button>
-            <button class="btn-mini btn-mini-green" id="btnNewWeek">🔄 开新一周</button>
+            <button class="btn-mini btn-mini-blue" id="btnOpenIncome">+ 记入账</button>
+            <button class="btn-mini" id="btnCalibrateBal">✎ 校准余额</button>
+            <button class="btn-mini btn-mini-green" id="btnNewWeek">🔄 新一周</button>
           </div>
         </div>
 
@@ -215,6 +216,7 @@
           <select id="expCat">
             <option value="餐饮">餐饮</option>
             <option value="日用">日用</option>
+            <option value="代付/垫付">代付/垫付（不占今日餐费红线）</option>
             <option value="订阅/AI">订阅/AI</option>
             <option value="学习/硬件">学习/硬件</option>
             <option value="其他">其他</option>
@@ -223,13 +225,13 @@
         </form>
       </div>
 
-      <!-- 支出流水（支持本周 / 月度统计切换） -->
+      <!-- 收支流水（支持本周 / 月度统计切换） -->
       <div class="card">
         <div class="card-head">
-          <span class="card-title">🧾 支出流水</span>
+          <span class="card-title">🧾 收支流水</span>
           <div class="seg-tabs" id="walletFilterTabs">
-            <button class="seg-btn active" data-scope="week">本周</button>
-            <button class="seg-btn" data-scope="month">本月统计</button>
+            <button class="seg-btn active" data-scope="week">本周收支</button>
+            <button class="seg-btn" data-scope="month">本月支出</button>
           </div>
         </div>
         <div class="month-summary hidden" id="monthSummary"></div>
@@ -417,23 +419,23 @@
     </div>
   </div>
 
-  <!-- 记收入 / 新一周弹窗 -->
+  <!-- 记入账弹窗 -->
   <div class="modal-backdrop hidden" id="incomeModal">
     <div class="modal-box">
       <div class="card-head">
-        <span class="card-title">💵 记录一笔收入</span>
+        <span class="card-title">💵 记录一笔入账</span>
         <button class="icon-btn" id="btnCloseIncome">✕</button>
       </div>
       <form id="formAddIncome" class="settings-form">
-        <label>金额 (¥)
-          <input type="number" step="0.01" min="0.01" id="incAmount" placeholder="如：368 或 50" required />
+        <label>入账金额 (¥)
+          <input type="number" step="0.01" min="0.01" id="incAmount" placeholder="如：同学转回 20 / 红包 / 生活费 368" required />
         </label>
         <label>来源说明
-          <input type="text" id="incLabel" placeholder="如：周生活费 / 临时红包 / 报销" maxlength="40" required />
+          <input type="text" id="incLabel" placeholder="如：帮同学带东西转回 / 红包 / 兼职" maxlength="40" required />
         </label>
-        <label>存入去向
+        <label>入账去向
           <select id="incTarget">
-            <option value="budget">加入本周可用预算</option>
+            <option value="budget">加入「本周剩余可用」总余额</option>
             <option value="pool">直接存入「攒钱 / AI 基金池」</option>
           </select>
         </label>

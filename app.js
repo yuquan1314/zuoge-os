@@ -415,7 +415,7 @@
 
     const today = todayStr();
     const todaySpent = (state.finance?.expenses || [])
-      .filter((e) => e.date === today)
+      .filter((e) => e.date === today && e.cat !== '代付/垫付')
       .reduce((s, e) => s + Number(e.amount || 0), 0);
     const limit = Number(state.finance?.dailyLimit || 33);
     const budgetOk = todaySpent <= limit;
@@ -565,8 +565,12 @@
     const fin = state.finance;
     const today = todayStr();
     const expenses = fin.expenses || [];
+    const incomes = fin.incomes || [];
     const weekSpent = expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
-    const todaySpent = expenses.filter((e) => e.date === today).reduce((s, e) => s + Number(e.amount || 0), 0);
+    // 今日红线只统计个人消费，帮同学「代付/垫付」不误触饮食红线
+    const todaySpent = expenses
+      .filter((e) => e.date === today && e.cat !== '代付/垫付')
+      .reduce((s, e) => s + Number(e.amount || 0), 0);
     const weekRemain = Number(fin.weeklyBudget || 0) - weekSpent;
     const dailyLimit = Number(fin.dailyLimit || 33);
     const todayRemain = dailyLimit - todaySpent;
@@ -645,19 +649,56 @@
       monthSummaryEl.classList.add('hidden');
     }
 
-    const displayList = (walletScope === 'month' ? allMonthExp : expenses).slice().reverse();
-    document.getElementById('expenseList').innerHTML = displayList.map((e) => `
-      <div class="exp-item">
-        <div>
-          <strong>${esc(e.label)}</strong>
-          <div class="muted small">${esc(e.date)} ${esc(e.time || '')} · ${esc(e.cat || '餐饮')}</div>
+    if (walletScope === 'month') {
+      const displayList = allMonthExp.slice().reverse();
+      document.getElementById('expenseList').innerHTML = displayList.map((e) => `
+        <div class="exp-item">
+          <div>
+            <strong>${esc(e.label)}</strong>
+            <div class="muted small">${esc(e.date)} ${esc(e.time || '')} · ${esc(e.cat || '餐饮')}</div>
+          </div>
+          <div>
+            <span class="exp-amt">-¥${Number(e.amount).toFixed(2)}</span>
+          </div>
         </div>
-        <div>
-          <span class="exp-amt">-¥${Number(e.amount).toFixed(2)}</span>
-          ${walletScope === 'week' ? `<button class="task-del" data-expdel="${esc(e.id)}" title="删除">✕</button>` : ''}
-        </div>
-      </div>
-    `).join('') || '<div class="muted small">还没有记账，吃食堂后点上面快捷按钮 3 秒搞定</div>';
+      `).join('') || '<div class="muted small">本月还没有支出记录</div>';
+    } else {
+      // 本周收支混排：同时展示绿色入账与橙色支出，均可撤销删除
+      const combined = [
+        ...expenses.map((e) => ({ ...e, _kind: 'exp', _sort: `${e.date} ${e.time || '00:00'}` })),
+        ...incomes.map((i) => ({ ...i, _kind: 'inc', _sort: `${i.date} ${i.time || '00:00'}` }))
+      ].sort((a, b) => b._sort.localeCompare(a._sort));
+
+      document.getElementById('expenseList').innerHTML = combined.map((row) => {
+        if (row._kind === 'inc') {
+          const destText = row.target === 'pool' ? '入账→基金池' : '入账→可用余额';
+          return `
+            <div class="exp-item">
+              <div>
+                <strong>${esc(row.label)}</strong>
+                <div class="muted small">${esc(row.date)} ${esc(row.time || '')} · ${destText}</div>
+              </div>
+              <div>
+                <span class="inc-amt">+¥${Number(row.amount).toFixed(2)}</span>
+                <button class="task-del" data-incdel="${esc(row.id)}" title="撤销该笔入账">✕</button>
+              </div>
+            </div>
+          `;
+        }
+        return `
+          <div class="exp-item">
+            <div>
+              <strong>${esc(row.label)}</strong>
+              <div class="muted small">${esc(row.date)} ${esc(row.time || '')} · ${esc(row.cat || '餐饮')}</div>
+            </div>
+            <div>
+              <span class="exp-amt">-¥${Number(row.amount).toFixed(2)}</span>
+              <button class="task-del" data-expdel="${esc(row.id)}" title="删除">✕</button>
+            </div>
+          </div>
+        `;
+      }).join('') || '<div class="muted small">还没有收支流水，吃食堂后点上面快捷按钮 3 秒搞定</div>';
+    }
 
     renderScoreCard();
   }
@@ -943,12 +984,25 @@
     });
 
     document.getElementById('expenseList').addEventListener('click', (e) => {
+      const incId = e.target.dataset.incdel;
+      if (incId) {
+        const rec = (state.finance.incomes || []).find((x) => x.id === incId);
+        if (rec) {
+          if (rec.target === 'pool') state.finance.savingsPool = Number((Number(state.finance.savingsPool || 0) - Number(rec.amount || 0)).toFixed(2));
+          else state.finance.weeklyBudget = Number((Number(state.finance.weeklyBudget || 0) - Number(rec.amount || 0)).toFixed(2));
+          state.finance.incomes = state.finance.incomes.filter((x) => x.id !== incId);
+          saveLocalState();
+          renderWallet();
+          showToast('已撤销该笔入账并回退余额');
+        }
+        return;
+      }
       const id = e.target.dataset.expdel;
       if (!id) return;
       state.finance.expenses = (state.finance.expenses || []).filter((x) => x.id !== id);
       saveLocalState();
       renderWallet();
-      showToast('已删除该笔记录');
+      showToast('已删除该笔支出');
     });
 
     // 钱包：周/月流水切换
@@ -972,7 +1026,14 @@
       const label = document.getElementById('incLabel').value.trim();
       const target = document.getElementById('incTarget').value;
       if (!amt || amt <= 0 || !label) return;
-      state.finance.incomes.push({ id: `inc-${Date.now()}`, date: todayStr(), amount: Number(amt.toFixed(2)), label, target });
+      state.finance.incomes.push({
+        id: `inc-${Date.now()}`,
+        date: todayStr(),
+        time: nowTimeStr(),
+        amount: Number(amt.toFixed(2)),
+        label,
+        target
+      });
       if (target === 'pool') state.finance.savingsPool = Number((Number(state.finance.savingsPool || 0) + amt).toFixed(2));
       else state.finance.weeklyBudget = Number((Number(state.finance.weeklyBudget || 0) + amt).toFixed(2));
       document.getElementById('incAmount').value = '';
@@ -981,6 +1042,48 @@
       saveLocalState();
       renderWallet();
       showToast(`💵 已入账 +¥${amt.toFixed(2)}`);
+    });
+
+    // 钱包：一键校准真实总余额（1 秒对平现实兜里的钱）
+    document.getElementById('btnCalibrateBal').addEventListener('click', () => {
+      const fin = state.finance;
+      const spent = (fin.expenses || []).reduce((s, e) => s + Number(e.amount || 0), 0);
+      const curRemain = Number((Number(fin.weeklyBudget || 0) - spent).toFixed(2));
+      const raw = prompt(`当前 APP 显示剩余 ¥${curRemain.toFixed(2)}。\n请输入你现在现实口袋里（银行卡+微信+支付宝）实际总余额 (¥)：`, curRemain.toFixed(2));
+      if (raw === null) return;
+      const realBal = parseFloat(raw);
+      if (Number.isNaN(realBal) || realBal < 0) {
+        showToast('请输入有效金额');
+        return;
+      }
+      const diff = Number((realBal - curRemain).toFixed(2));
+      if (Math.abs(diff) < 0.01) {
+        showToast('✅ 余额本来就分毫不差！');
+        return;
+      }
+      if (diff > 0) {
+        fin.incomes.push({
+          id: `inc-${Date.now()}`,
+          date: todayStr(),
+          time: nowTimeStr(),
+          amount: diff,
+          label: '余额校准（转回/多余零钱）',
+          target: 'budget'
+        });
+        fin.weeklyBudget = Number((Number(fin.weeklyBudget || 0) + diff).toFixed(2));
+      } else {
+        fin.expenses.push({
+          id: `e-${Date.now()}`,
+          date: todayStr(),
+          time: nowTimeStr(),
+          amount: Math.abs(diff),
+          label: '余额校准（漏记差额）',
+          cat: '代付/垫付'
+        });
+      }
+      saveLocalState();
+      renderWallet();
+      showToast(`✅ 余额已精准校准为 ¥${realBal.toFixed(2)}（${diff > 0 ? '+' : ''}¥${diff.toFixed(2)}）`);
     });
 
     // 钱包：一键开启新一周（结余滚存 AI 基金池 + 流水归档 + 重置本周运动）
@@ -1009,6 +1112,7 @@
         fin.savingsPool = Number((Number(fin.savingsPool || 0) + remain).toFixed(2));
       }
       fin.expenses = [];
+      fin.incomes = [];
       fin.weekStart = todayStr();
       fin.weeklyBudget = nextBudget;
       fin.dailyLimit = 35;
