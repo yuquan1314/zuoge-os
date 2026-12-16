@@ -1665,6 +1665,25 @@
       else updateSyncUI('', '演示模式');
     });
 
+    document.getElementById('appVersion')?.addEventListener('click', async () => {
+      showToast('🔄 正在强制拉取最新前端...');
+      try {
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.update().catch(() => {})));
+        }
+      } catch {
+        // 忽略清理错误，直接带时间戳强刷
+      }
+      const nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.set('_v', String(Date.now()));
+      window.location.replace(nextUrl.toString());
+    });
+
     document.getElementById('btnResetLocal').addEventListener('click', () => {
       localStorage.removeItem(DATA_KEY); localStorage.removeItem(SHA_KEY); localStorage.removeItem(DIRTY_KEY);
       isDirty = false; remoteSha = ''; state = normalizeState(structuredClone(DEMO_STATE));
@@ -1714,7 +1733,17 @@
     bindEvents();
     renderAll();
     setInterval(renderNowCard, 30000);
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+    if ('serviceWorker' in navigator) {
+      let swReloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (swReloading) return;
+        swReloading = true;
+        window.location.reload();
+      });
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+        .then((reg) => reg.update().catch(() => {}))
+        .catch(() => {});
+    }
     if (cfg.token) pullFromGitHub(true);
     else updateSyncUI('', '演示模式');
   }

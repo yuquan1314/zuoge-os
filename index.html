@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=4.4" />
 </head>
 <body>
   <div class="bg-glow" aria-hidden="true"></div>
@@ -21,7 +21,7 @@
     <div class="brand">
       <div class="brand-badge">Z</div>
       <div>
-        <div class="brand-title">佐哥 OS <span class="ver-tag" id="appVersion">V4.3</span></div>
+        <div class="brand-title">佐哥 OS <button type="button" class="ver-tag" id="appVersion" title="点此强制检查并更新前端版本">V4.4</button></div>
         <div class="brand-sub" id="headerDate">加载中...</div>
       </div>
     </div>
@@ -579,6 +579,6 @@
   <!-- Toast 轻提示 -->
   <div class="toast hidden" id="toast"></div>
 
-  <script src="./app.js"></script>
+  <script src="./app.js?v=4.4"></script>
 </body>
 </html>
