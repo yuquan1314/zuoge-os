@@ -88,6 +88,9 @@
   // 私有照片 Blob 内存缓存（path -> objectURL）与待发送照片暂存
   const photoBlobCache = new Map();
   let pendingChatPhoto = null; // { base64, dataUrl, kb }
+  let pendingExpPhoto = null; // { base64, dataUrl, kb }
+  let editingExpId = null;
+  let editingExpPhotoPath = null;
 
   // ========== 日期与编解码工具 ==========
   function todayStr() {
@@ -694,10 +697,14 @@
       monthSummaryEl.classList.remove('hidden');
       document.getElementById('expenseList').innerHTML = allMonthExp.slice().reverse().map((e) => `
         <div class="exp-item">
-          <div><strong>${esc(e.label)}</strong><div class="muted small">${esc(e.date)} ${esc(e.time || '')} · ${esc(e.cat || '餐饮')}</div></div>
+          <div class="exp-left">
+            ${e.photoPath ? `<img class="exp-thumb" data-photo-path="${esc(e.photoPath)}" data-viewphoto="${esc(e.photoPath)}" data-viewcap="${esc(`${e.date} ${e.time || ''} · ${e.label} (¥${Number(e.amount).toFixed(2)})`)}" alt="照片" />` : ''}
+            <div class="exp-info"><strong>${esc(e.label)}</strong><div class="muted small">${esc(e.date)} ${esc(e.time || '')} · ${esc(e.cat || '餐饮')}</div></div>
+          </div>
           <span class="exp-amt">-¥${Number(e.amount).toFixed(2)}</span>
         </div>
       `).join('') || '<div class="muted small">本月暂无支出</div>';
+      hydratePrivatePhotos(document.getElementById('expenseList'));
     } else {
       monthSummaryEl.classList.add('hidden');
       const combined = [
@@ -709,18 +716,26 @@
         if (row._kind === 'inc') {
           return `
             <div class="exp-item">
-              <div><strong>${esc(row.label)}</strong><div class="muted small">${esc(row.date)} ${esc(row.time || '')} · ${row.target === 'pool' ? '入账→基金池' : '入账→可用余额'}</div></div>
-              <div><span class="inc-amt">+¥${Number(row.amount).toFixed(2)}</span><button class="task-del" data-incdel="${esc(row.id)}">✕</button></div>
+              <div class="exp-info"><strong>${esc(row.label)}</strong><div class="muted small">${esc(row.date)} ${esc(row.time || '')} · ${row.target === 'pool' ? '入账→基金池' : '入账→可用余额'}</div></div>
+              <div class="exp-right"><span class="inc-amt">+¥${Number(row.amount).toFixed(2)}</span><button class="task-del" data-incdel="${esc(row.id)}" title="撤销">✕</button></div>
             </div>
           `;
         }
         return `
           <div class="exp-item">
-            <div><strong>${esc(row.label)}</strong><div class="muted small">${esc(row.date)} ${esc(row.time || '')} · ${esc(row.cat || '餐饮')}</div></div>
-            <div><span class="exp-amt">-¥${Number(row.amount).toFixed(2)}</span><button class="task-del" data-expdel="${esc(row.id)}">✕</button></div>
+            <div class="exp-left">
+              ${row.photoPath ? `<img class="exp-thumb" data-photo-path="${esc(row.photoPath)}" data-viewphoto="${esc(row.photoPath)}" data-viewcap="${esc(`${row.date} ${row.time || ''} · ${row.label} (¥${Number(row.amount).toFixed(2)})`)}" alt="照片" />` : ''}
+              <div class="exp-info"><strong>${esc(row.label)}</strong><div class="muted small">${esc(row.date)} ${esc(row.time || '')} · ${esc(row.cat || '餐饮')}</div></div>
+            </div>
+            <div class="exp-right">
+              <span class="exp-amt">-¥${Number(row.amount).toFixed(2)}</span>
+              <button class="mini-icon" data-expedit="${esc(row.id)}" title="修改或补传照片">✎</button>
+              <button class="task-del" data-expdel="${esc(row.id)}" title="删除">✕</button>
+            </div>
           </div>
         `;
       }).join('') || '<div class="muted small">本周暂无收支流水</div>';
+      hydratePrivatePhotos(document.getElementById('expenseList'));
     }
     renderScoreCard();
   }
@@ -747,12 +762,17 @@
     // 今日饮食联动（自动拉取钱包今日餐饮）+ 餐盘照
     const today = todayStr();
     const todayMeals = (state.finance?.expenses || []).filter((e) => e.date === today && e.cat === '餐饮');
-    document.getElementById('todayMealsList').innerHTML = todayMeals.map((m) => `
+    const mealsEl = document.getElementById('todayMealsList');
+    mealsEl.innerHTML = todayMeals.map((m) => `
       <div class="meal-row">
-        <span>🍽️ ${esc(m.time || '')} ${esc(m.label)}</span>
+        <div class="meal-row-left">
+          ${m.photoPath ? `<img class="exp-thumb" data-photo-path="${esc(m.photoPath)}" data-viewphoto="${esc(m.photoPath)}" data-viewcap="${esc(`${m.date} ${m.time || ''} · ${m.label} (¥${Number(m.amount).toFixed(2)})`)}" alt="餐盘照" />` : ''}
+          <span class="meal-row-text">🍽️ ${esc(m.time || '')} ${esc(m.label)}</span>
+        </div>
         <strong class="accent-amber">¥${Number(m.amount).toFixed(1)}</strong>
       </div>
-    `).join('') || '<div class="muted small">今日还没有餐饮记账（在钱包记一笔餐饮，这里会自动同步！）</div>';
+    `).join('') || '<div class="muted small">今日还没有餐饮记账（点右上角「+ 记一餐」或在钱包记餐饮并拍照，这里会自动同步！）</div>';
+    hydratePrivatePhotos(mealsEl);
 
     const photos = (fit.mealPhotos || []).slice(-10).reverse();
     const strip = document.getElementById('mealPhotoStrip');
@@ -1043,21 +1063,137 @@
       if (item) { item.done = !item.done; state.redlines.date = logicalTodayStr(); saveLocalState(); renderRedlines(); }
     });
 
-    // 钱包：快捷记账、自定义抽屉、入账、校准、调预算、新一周、心愿、订阅、负债
-    document.querySelectorAll('.quick-chips .chip').forEach((btn) => {
-      btn.addEventListener('click', () => addExpense(Number(btn.dataset.amount), btn.dataset.label, btn.dataset.cat));
+    // 钱包：记一笔/编辑支出抽屉（支持拍照同步减脂）、入账、校准、调预算、新一周、心愿、订阅、负债
+    const clearExpPhotoUI = () => {
+      pendingExpPhoto = null;
+      editingExpPhotoPath = null;
+      const img = document.getElementById('expPhotoPreviewImg');
+      img.removeAttribute('src');
+      delete img.dataset.photoPath;
+      document.getElementById('inputExpPhoto').value = '';
+      document.getElementById('expPhotoPreviewBar').classList.add('hidden');
+      document.getElementById('expPhotoPicker').classList.remove('hidden');
+    };
+
+    const openExpenseSheet = ({ expense = null, defaultCat = '餐饮' } = {}) => {
+      clearExpPhotoUI();
+      if (expense) {
+        editingExpId = expense.id;
+        editingExpPhotoPath = expense.photoPath || null;
+        document.getElementById('expSheetTitle').textContent = '✎ 修改支出 / 补传照片';
+        document.getElementById('btnSubmitExpense').textContent = '保存修改';
+        document.getElementById('expAmount').value = expense.amount;
+        document.getElementById('expLabel').value = expense.label;
+        document.getElementById('expCat').value = expense.cat || '餐饮';
+        if (editingExpPhotoPath) {
+          const img = document.getElementById('expPhotoPreviewImg');
+          img.dataset.photoPath = editingExpPhotoPath;
+          document.getElementById('expPhotoInfo').textContent = '已附照片（点右侧 ✕ 可移除重拍）';
+          const bar = document.getElementById('expPhotoPreviewBar');
+          bar.classList.remove('hidden');
+          document.getElementById('expPhotoPicker').classList.add('hidden');
+          hydratePrivatePhotos(bar);
+        }
+      } else {
+        editingExpId = null;
+        document.getElementById('expSheetTitle').textContent = '💸 记一笔支出';
+        document.getElementById('btnSubmitExpense').textContent = '确认记账';
+        document.getElementById('expAmount').value = '';
+        document.getElementById('expLabel').value = '';
+        document.getElementById('expCat').value = defaultCat;
+      }
+      openSheet('sheetExpense');
+    };
+
+    document.getElementById('btnOpenExpSheet').addEventListener('click', () => openExpenseSheet());
+    document.getElementById('btnOpenMealLog').addEventListener('click', () => openExpenseSheet({ defaultCat: '餐饮' }));
+
+    document.getElementById('inputExpPhoto').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      try {
+        pendingExpPhoto = await compressImageFile(file);
+        editingExpPhotoPath = null;
+        const img = document.getElementById('expPhotoPreviewImg');
+        delete img.dataset.photoPath;
+        img.src = pendingExpPhoto.dataUrl;
+        document.getElementById('expPhotoInfo').textContent = `照片已压至 ${pendingExpPhoto.kb} KB，点确认即私密上传`;
+        document.getElementById('expPhotoPreviewBar').classList.remove('hidden');
+        document.getElementById('expPhotoPicker').classList.add('hidden');
+      } catch (err) {
+        showToast(`⚠️ 图片处理失败：${err.message}`);
+      }
     });
-    document.getElementById('btnOpenExpSheet').addEventListener('click', () => openSheet('sheetExpense'));
-    document.getElementById('formAddExpense').addEventListener('submit', (e) => {
+
+    document.getElementById('btnClearExpPhoto').addEventListener('click', clearExpPhotoUI);
+
+    document.getElementById('formAddExpense').addEventListener('submit', async (e) => {
       e.preventDefault();
       const amt = parseFloat(document.getElementById('expAmount').value);
       const label = document.getElementById('expLabel').value.trim();
       const cat = document.getElementById('expCat').value;
       if (!amt || amt <= 0 || !label) return;
-      addExpense(amt, label, cat);
-      document.getElementById('expAmount').value = '';
-      document.getElementById('expLabel').value = '';
-      closeSheet('sheetExpense');
+
+      const submitBtn = document.getElementById('btnSubmitExpense');
+      submitBtn.disabled = true;
+      try {
+        let photoPath = editingExpPhotoPath || null;
+        if (pendingExpPhoto) {
+          showToast('📷 正在私密上传照片...');
+          photoPath = await uploadPhotoToPrivateRepo(
+            pendingExpPhoto.base64,
+            pendingExpPhoto.dataUrl,
+            cat === '餐饮' ? 'meal' : 'exp'
+          );
+        }
+
+        if (editingExpId) {
+          const rec = state.finance.expenses.find((x) => x.id === editingExpId);
+          if (rec) {
+            rec.amount = Number(amt.toFixed(2));
+            rec.label = label;
+            rec.cat = cat;
+            if (photoPath) rec.photoPath = photoPath;
+            else delete rec.photoPath;
+
+            const mpIdx = (state.fitness.mealPhotos || []).findIndex((p) => p.expenseId === rec.id);
+            if (cat === '餐饮' && photoPath) {
+              const mpNote = `${label} (¥${amt.toFixed(1)})`;
+              if (mpIdx >= 0) {
+                state.fitness.mealPhotos[mpIdx].photoPath = photoPath;
+                state.fitness.mealPhotos[mpIdx].note = mpNote;
+              } else {
+                state.fitness.mealPhotos.push({
+                  id: `mp-${Date.now()}`,
+                  expenseId: rec.id,
+                  date: rec.date || todayStr(),
+                  time: rec.time || nowTimeStr(),
+                  photoPath,
+                  note: mpNote
+                });
+              }
+            } else if (mpIdx >= 0) {
+              state.fitness.mealPhotos.splice(mpIdx, 1);
+            }
+            saveLocalState();
+            renderWallet();
+            renderFitness();
+            showToast(photoPath ? '✅ 已更新记录并同步照片' : '✅ 支出记录已修改');
+          }
+        } else {
+          addExpense(amt, label, cat, photoPath);
+        }
+        editingExpId = null;
+        clearExpPhotoUI();
+        document.getElementById('expAmount').value = '';
+        document.getElementById('expLabel').value = '';
+        closeSheet('sheetExpense');
+      } catch (err) {
+        showToast(`⚠️ ${err.message}`);
+      } finally {
+        submitBtn.disabled = false;
+      }
     });
 
     document.getElementById('btnOpenIncome').addEventListener('click', () => openSheet('incomeModal'));
@@ -1251,8 +1387,18 @@
         }
         return;
       }
+      const editId = e.target.dataset.expedit;
+      if (editId) {
+        const rec = state.finance.expenses.find((x) => x.id === editId);
+        if (rec) openExpenseSheet({ expense: rec });
+        return;
+      }
       const id = e.target.dataset.expdel;
-      if (id) { state.finance.expenses = state.finance.expenses.filter((x) => x.id !== id); saveLocalState(); renderWallet(); renderFitness(); showToast('已删除支出'); }
+      if (id) {
+        state.finance.expenses = state.finance.expenses.filter((x) => x.id !== id);
+        state.fitness.mealPhotos = (state.fitness.mealPhotos || []).filter((p) => p.expenseId !== id);
+        saveLocalState(); renderWallet(); renderFitness(); showToast('已删除支出');
+      }
     });
 
     // 减脂：体重抽屉、餐盘拍照上传、运动打卡抽屉、围度抽屉
@@ -1517,15 +1663,30 @@
     });
   }
 
-  function addExpense(amount, label, cat) {
+  function addExpense(amount, label, cat, photoPath = null) {
+    const expId = `e-${Date.now()}`;
+    const dStr = todayStr();
+    const tStr = nowTimeStr();
     state.finance.expenses.push({
-      id: `e-${Date.now()}`, date: todayStr(), time: nowTimeStr(),
-      amount: Number(amount.toFixed(2)), label, cat
+      id: expId, date: dStr, time: tStr,
+      amount: Number(amount.toFixed(2)), label, cat,
+      ...(photoPath ? { photoPath } : {})
     });
+    if (cat === '餐饮' && photoPath) {
+      state.fitness.mealPhotos = state.fitness.mealPhotos || [];
+      state.fitness.mealPhotos.push({
+        id: `mp-${Date.now()}`,
+        expenseId: expId,
+        date: dStr,
+        time: tStr,
+        photoPath,
+        note: `${label} (¥${amount.toFixed(1)})`
+      });
+    }
     saveLocalState();
     renderWallet();
-    renderFitness(); // 同步刷新减脂页今日三餐联动与 14 天日历
-    showToast(`💰 已记账：${label} -¥${amount.toFixed(2)}`);
+    renderFitness(); // 同步刷新减脂页今日三餐联动、餐盘墙与 14 天日历
+    showToast(photoPath ? `💰📷 已记账并打卡：${label} -¥${amount.toFixed(2)}` : `💰 已记账：${label} -¥${amount.toFixed(2)}`);
   }
 
   // ========== 启动 ==========

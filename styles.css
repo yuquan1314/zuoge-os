@@ -219,9 +219,15 @@ html, body {
 .pool-btns .btn-mini { text-align: center; padding: 6px 4px; }
 .wallet-note { margin-top: 9px; font-size: 12px; color: var(--muted); line-height: 1.45; padding-top: 8px; border-top: 1px dashed var(--border); }
 
-.quick-chips { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-.chip { padding: 11px 8px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer; }
-.chip:active { transform: scale(0.97); border-color: var(--blue); }
+.wallet-action-bar { display: flex; gap: 8px; }
+.wallet-main-btn {
+  width: 100%;
+  padding: 13px 16px;
+  border-radius: 15px;
+  font-size: 14.5px;
+  box-shadow: 0 8px 22px rgba(56, 189, 248, 0.22);
+}
+.wallet-main-btn:active { transform: scale(0.985); }
 
 .wish-card { border-color: rgba(167, 139, 250, 0.25); }
 .wish-list { display: flex; flex-direction: column; gap: 9px; }
@@ -246,9 +252,27 @@ html, body {
 .debt-row.paid { opacity: 0.55; text-decoration: line-through; }
 
 .expense-list { display: flex; flex-direction: column; gap: 7px; }
-.exp-item { display: flex; justify-content: space-between; align-items: center; padding: 9px 10px; border-radius: 11px; background: var(--surface-2); font-size: 13px; }
-.exp-amt { font-weight: 700; color: var(--amber); margin-right: 6px; }
-.inc-amt { font-weight: 700; color: var(--green); margin-right: 6px; }
+.exp-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 11px; background: var(--surface-2); font-size: 13px; }
+.exp-left { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1; }
+.exp-info { min-width: 0; flex: 1; }
+.exp-info strong { display: block; word-break: break-word; }
+.exp-right { display: inline-flex; align-items: center; flex-shrink: 0; gap: 2px; }
+.exp-thumb {
+  width: 38px; height: 38px; border-radius: 8px; object-fit: cover; flex-shrink: 0;
+  background: #0d1320; border: 1px solid rgba(255, 255, 255, 0.14); cursor: pointer;
+}
+.exp-amt { font-weight: 700; color: var(--amber); margin-right: 4px; white-space: nowrap; }
+.inc-amt { font-weight: 700; color: var(--green); margin-right: 4px; white-space: nowrap; }
+.exp-photo-field { display: flex; flex-direction: column; gap: 6px; }
+.exp-field-label { font-size: 12px; color: var(--muted); }
+.exp-photo-btn {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  width: 100%; padding: 10px 12px; border-radius: 11px;
+  font-size: 13px; font-weight: 600; cursor: pointer;
+  border: 1px dashed rgba(56, 189, 248, 0.38); color: var(--blue);
+  background: rgba(56, 189, 248, 0.06);
+}
+.exp-photo-btn:active { background: rgba(56, 189, 248, 0.14); }
 .month-summary { margin-bottom: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.22); font-size: 12.5px; line-height: 1.6; }
 
 .seg-tabs { display: inline-flex; background: #0a0f1c; padding: 3px; border-radius: 9px; border: 1px solid var(--border); gap: 2px; }
@@ -275,7 +299,10 @@ html, body {
 .cal-w { font-size: 9.5px; color: var(--muted); }
 
 .meal-sync-list { display: flex; flex-direction: column; gap: 6px; }
-.meal-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); font-size: 12.5px; }
+.meal-row { display: flex; justify-content: space-between; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); font-size: 12.5px; }
+.meal-row strong { white-space: nowrap; flex-shrink: 0; }
+.meal-row-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+.meal-row-text { min-width: 0; word-break: break-word; }
 .photo-strip { display: flex; gap: 8px; overflow-x: auto; margin-top: 10px; padding-bottom: 2px; scrollbar-width: none; }
 .photo-strip::-webkit-scrollbar { display: none; }
 .photo-card { position: relative; flex-shrink: 0; width: 88px; height: 88px; border-radius: 12px; overflow: hidden; background: #0d1320; border: 1px solid var(--border); cursor: pointer; }

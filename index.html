@@ -21,7 +21,7 @@
     <div class="brand">
       <div class="brand-badge">Z</div>
       <div>
-        <div class="brand-title">佐哥 OS <span class="ver-tag">V4</span></div>
+        <div class="brand-title">佐哥 OS <span class="ver-tag" id="appVersion">V4.2</span></div>
         <div class="brand-sub" id="headerDate">加载中...</div>
       </div>
     </div>
@@ -164,18 +164,9 @@
         <div class="wallet-note" id="financeNote"></div>
       </div>
 
-      <!-- 3 秒快捷记账（干净首屏 + 底部抽屉记自定义） -->
-      <div class="card">
-        <div class="card-head">
-          <span class="card-title">⚡ 3 秒极速记账</span>
-          <button class="btn-mini btn-mini-blue" id="btnOpenExpSheet">+ 自定义</button>
-        </div>
-        <div class="quick-chips">
-          <button class="chip" data-amount="4" data-label="食堂早饭" data-cat="餐饮">🥚 早饭 ¥4</button>
-          <button class="chip" data-amount="13" data-label="食堂午饭" data-cat="餐饮">🍚 午饭 ¥13</button>
-          <button class="chip" data-amount="13" data-label="食堂晚饭" data-cat="餐饮">🥗 晚饭 ¥13</button>
-          <button class="chip" data-amount="6" data-label="蛋奶加餐" data-cat="餐饮">🥛 蛋奶 ¥6</button>
-        </div>
+      <!-- 记一笔主入口（原固定金额极速芯片已移除，后续消费固定后再加） -->
+      <div class="wallet-action-bar">
+        <button class="btn-primary wallet-main-btn" id="btnOpenExpSheet">💸 记一笔支出 / 饮食拍照打卡</button>
       </div>
 
       <!-- 🎁 心愿储蓄清单（Wishlist） -->
@@ -253,12 +244,15 @@
       <div class="card">
         <div class="card-head">
           <span class="card-title">🥗 今日饮食联动 & 餐盘照</span>
-          <label class="btn-mini btn-mini-green upload-label">
-            📷 拍餐盘
-            <input type="file" id="inputMealPhoto" accept="image/*" capture="environment" class="hidden" />
-          </label>
+          <div class="head-right">
+            <button class="btn-mini btn-mini-blue" id="btnOpenMealLog">+ 记一餐</button>
+            <label class="btn-mini btn-mini-green upload-label">
+              📷 补拍
+              <input type="file" id="inputMealPhoto" accept="image/*" class="hidden" />
+            </label>
+          </div>
         </div>
-        <div class="muted small" style="margin-bottom:8px;">自动同步「钱包」今日餐饮记录；拍下餐盘照存私有仓，方便 AI 复盘饮食调整</div>
+        <div class="muted small" style="margin-bottom:8px;">在「钱包」记餐饮时顺手拍照会自动同步到这里，点小图可放大，AI 随时看图复盘</div>
         <div class="meal-sync-list" id="todayMealsList"></div>
         <div class="photo-strip" id="mealPhotoStrip"></div>
       </div>
@@ -387,17 +381,17 @@
     </div>
   </div>
 
-  <!-- 抽屉：自定义记账 -->
+  <!-- 抽屉：记一笔 / 编辑支出（支持拍照/选图同步减脂餐盘打卡） -->
   <div class="sheet-backdrop hidden" id="sheetExpense">
     <div class="sheet-box">
       <div class="sheet-handle"></div>
-      <div class="card-head"><span class="card-title">💸 记一笔支出</span><button class="icon-btn" data-close="sheetExpense">✕</button></div>
+      <div class="card-head"><span class="card-title" id="expSheetTitle">💸 记一笔支出</span><button class="icon-btn" data-close="sheetExpense">✕</button></div>
       <form id="formAddExpense" class="settings-form">
         <label>金额 (¥)<input type="number" step="0.01" min="0.01" id="expAmount" placeholder="如：13.5" required /></label>
-        <label>花哪了（写细一点方便减脂页联动看三餐）<input type="text" id="expLabel" placeholder="如：晚饭：酱牛肉+凉拌腐竹" maxlength="60" required /></label>
+        <label>吃了什么 / 花哪了（写细一点方便复盘饮食）<input type="text" id="expLabel" placeholder="如：午饭：番茄炒蛋+鸡胸肉+半份饭" maxlength="60" required /></label>
         <label>分类
           <select id="expCat">
-            <option value="餐饮">餐饮（同步到减脂页）</option>
+            <option value="餐饮">餐饮（自动同步到减脂页）</option>
             <option value="日用">日用</option>
             <option value="代付/垫付">代付/垫付（不占今日餐费红线）</option>
             <option value="订阅/AI">订阅/AI</option>
@@ -405,7 +399,21 @@
             <option value="其他">其他</option>
           </select>
         </label>
-        <button type="submit" class="btn-primary btn-full mt-6">确认记账</button>
+        <div class="exp-photo-field">
+          <span class="exp-field-label">餐盘 / 凭证照片（可选，拍照或相册选图，存私有仓）</span>
+          <div class="exp-photo-picker" id="expPhotoPicker">
+            <label class="btn-ghost exp-photo-btn">
+              📷 拍照 / 选图打卡
+              <input type="file" id="inputExpPhoto" accept="image/*" class="hidden" />
+            </label>
+          </div>
+          <div class="pending-photo-bar hidden" id="expPhotoPreviewBar">
+            <img id="expPhotoPreviewImg" alt="待上传照片" />
+            <span class="muted small" id="expPhotoInfo">照片已就绪</span>
+            <button type="button" class="icon-btn" id="btnClearExpPhoto" title="移除照片">✕</button>
+          </div>
+        </div>
+        <button type="submit" class="btn-primary btn-full mt-6" id="btnSubmitExpense">确认记账</button>
       </form>
     </div>
   </div>
