@@ -864,7 +864,7 @@
     const hasKcal = todayMeals.some((m) => Number(m.kcal || 0) > 0);
     document.getElementById('todayCalorieText').textContent = hasKcal
       ? `约 ${totalKcal} / ${calTarget} kcal`
-      : `待估算 / ${calTarget} kcal`;
+      : `待 AI 看图估算 / ${calTarget} kcal`;
     const calBar = document.getElementById('todayCalorieBar');
     calBar.style.width = `${Math.min(100, Math.round((totalKcal / calTarget) * 100))}%`;
     calBar.className = `progress-fill ${totalKcal > calTarget ? 'fill-danger' : 'fill-green'}`;
@@ -1343,11 +1343,6 @@
       document.getElementById('expPhotoPicker').classList.remove('hidden');
     };
 
-    const syncExpCalVisibility = () => {
-      const isMeal = document.getElementById('expCat').value === '餐饮';
-      document.getElementById('expCalField')?.classList.toggle('hidden', !isMeal);
-    };
-
     const openExpenseSheet = ({ expense = null, defaultCat = '餐饮' } = {}) => {
       clearExpPhotoUI();
       if (expense) {
@@ -1358,7 +1353,6 @@
         document.getElementById('expAmount').value = expense.amount;
         document.getElementById('expLabel').value = expense.label;
         document.getElementById('expCat').value = expense.cat || '餐饮';
-        document.getElementById('expKcal').value = expense.kcal || '';
         if (editingExpPhotoPath) {
           const img = document.getElementById('expPhotoPreviewImg');
           img.dataset.photoPath = editingExpPhotoPath;
@@ -1375,18 +1369,9 @@
         document.getElementById('expAmount').value = '';
         document.getElementById('expLabel').value = '';
         document.getElementById('expCat').value = defaultCat;
-        document.getElementById('expKcal').value = '';
       }
-      syncExpCalVisibility();
       openSheet('sheetExpense');
     };
-
-    document.getElementById('expCat').addEventListener('change', syncExpCalVisibility);
-    document.querySelectorAll('.cal-chip').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        document.getElementById('expKcal').value = btn.dataset.kcal;
-      });
-    });
 
     document.getElementById('btnOpenExpSheet').addEventListener('click', () => openExpenseSheet());
     document.getElementById('btnOpenMealLog').addEventListener('click', () => openExpenseSheet({ defaultCat: '餐饮' }));
@@ -1416,8 +1401,6 @@
       const amt = parseFloat(document.getElementById('expAmount').value);
       const label = document.getElementById('expLabel').value.trim();
       const cat = document.getElementById('expCat').value;
-      const kcalRaw = parseInt(document.getElementById('expKcal').value, 10);
-      const kcal = cat === '餐饮' && !Number.isNaN(kcalRaw) && kcalRaw > 0 ? kcalRaw : null;
       if (!amt || amt <= 0 || !label) return;
 
       const submitBtn = document.getElementById('btnSubmitExpense');
@@ -1439,8 +1422,7 @@
             rec.amount = Number(amt.toFixed(2));
             rec.label = label;
             rec.cat = cat;
-            if (kcal) rec.kcal = kcal;
-            else delete rec.kcal;
+            if (cat !== '餐饮') delete rec.kcal;
             if (photoPath) rec.photoPath = photoPath;
             else delete rec.photoPath;
 
@@ -1469,13 +1451,12 @@
             showToast(photoPath ? '✅ 已更新记录并同步照片' : '✅ 支出记录已修改');
           }
         } else {
-          addExpense(amt, label, cat, photoPath, kcal);
+          addExpense(amt, label, cat, photoPath);
         }
         editingExpId = null;
         clearExpPhotoUI();
         document.getElementById('expAmount').value = '';
         document.getElementById('expLabel').value = '';
-        document.getElementById('expKcal').value = '';
         closeSheet('sheetExpense');
       } catch (err) {
         showToast(`⚠️ ${err.message}`);

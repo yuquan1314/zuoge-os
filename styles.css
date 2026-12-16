@@ -282,14 +282,6 @@ html, body {
   background: rgba(56, 189, 248, 0.06);
 }
 .exp-photo-btn:active { background: rgba(56, 189, 248, 0.14); }
-.exp-cal-field { display: flex; flex-direction: column; gap: 6px; }
-.cal-quick-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.cal-chip {
-  padding: 6px 4px; border-radius: 9px; border: 1px solid var(--border);
-  background: var(--surface-2); color: var(--muted); font-size: 11px; font-weight: 600;
-  cursor: pointer; white-space: nowrap;
-}
-.cal-chip:active, .cal-chip.active { border-color: var(--green); color: #a7f3d0; background: rgba(16, 185, 129, 0.16); }
 .month-summary { margin-bottom: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.22); font-size: 12.5px; line-height: 1.6; }
 
 .seg-tabs { display: inline-flex; background: #0a0f1c; padding: 3px; border-radius: 9px; border: 1px solid var(--border); gap: 2px; }

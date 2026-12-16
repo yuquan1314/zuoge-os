@@ -1,9 +1,9 @@
-const CACHE_NAME = 'zuoge-os-v4.6';
+const CACHE_NAME = 'zuoge-os-v4.7';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=4.6',
-  './app.js?v=4.6',
+  './styles.css?v=4.7',
+  './app.js?v=4.7',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png'
