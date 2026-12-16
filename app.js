@@ -81,8 +81,15 @@
   let debtExpanded = false;
 
   // ========== 工具函数 ==========
+  // 自然日（用于记账流水时间戳与死线日期）
   function todayStr() {
     const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  // 逻辑作息日：以凌晨 04:00 作为日界线（00:00–03:59 睡前点红线/结算仍算当天，不错算到明天）
+  function logicalTodayStr() {
+    const d = new Date(Date.now() - 4 * 3600 * 1000);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
 
@@ -252,15 +259,20 @@
 
       if (isDirty) {
         state = mergeStates(remoteObj, state);
+        rolloverDayIfNeeded(false);
         localStorage.setItem(DATA_KEY, JSON.stringify(state));
         renderAll();
         await pushToGitHub('sync(phone): 合并离线打卡与记账');
       } else {
         state = remoteObj;
+        const rolled = rolloverDayIfNeeded(false);
         localStorage.setItem(DATA_KEY, JSON.stringify(state));
-        ensureDailyRedlines();
         renderAll();
-        updateSyncUI('synced', '已同步');
+        if (rolled) {
+          saveLocalState(true);
+        } else {
+          updateSyncUI('synced', '已同步');
+        }
         if (!silent) showToast('✅ 已拉取最新私有数据仓');
       }
       return true;
@@ -290,11 +302,30 @@
     merged.fitness.workouts = dedup(remote.fitness?.workouts, local.fitness?.workouts, (w) => w.id);
     merged.fitness.measurements = dedup(remote.fitness?.measurements, local.fitness?.measurements, (m) => m.date)
       .sort((a, b) => a.date.localeCompare(b.date));
+    // 合并 inbox 与 tasks 时，确保 archived 单向生效（任一边已归档则保持归档，绝不被旧缓存回滚）
+    const dedupMonotonic = (a, b, keyFn) => {
+      const m = new Map();
+      (a || []).forEach((x) => m.set(keyFn(x), { ...x }));
+      (b || []).forEach((x) => {
+        const k = keyFn(x);
+        const prev = m.get(k);
+        if (prev) {
+          m.set(k, {
+            ...x,
+            archived: Boolean(prev.archived || x.archived),
+            done: prev.done !== undefined || x.done !== undefined ? Boolean(x.done) : undefined
+          });
+        } else {
+          m.set(k, { ...x });
+        }
+      });
+      return Array.from(m.values());
+    };
     merged.pinnedMemos = dedup(remote.pinnedMemos, local.pinnedMemos, (p) => p.id);
-    merged.inbox = dedup(remote.inbox, local.inbox, (i) => i.id);
-    merged.tasks = dedup(remote.tasks, local.tasks, (t) => t.id);
+    merged.inbox = dedupMonotonic(remote.inbox, local.inbox, (i) => i.id);
+    merged.tasks = dedupMonotonic(remote.tasks, local.tasks, (t) => t.id);
     if ((local.streak?.currentDays || 0) >= (remote.streak?.currentDays || 0)) merged.streak = local.streak;
-    if (local.redlines?.date === todayStr()) merged.redlines = local.redlines;
+    if (local.redlines?.date === logicalTodayStr()) merged.redlines = local.redlines;
     return merged;
   }
 
@@ -346,42 +377,55 @@
     }
   }
 
-  function ensureDailyRedlines() {
-    const today = todayStr();
+  // 自动跨日维护（以凌晨 04:00 为日界线）：自动归档前一日已完成任务 + 重置红线
+  function rolloverDayIfNeeded(autoSave = false) {
+    const lToday = logicalTodayStr();
+    let changed = false;
+
     if (!state.redlines) {
-      state.redlines = { date: today, items: structuredClone(DEMO_STATE.redlines.items) };
-      return;
-    }
-    if (state.redlines.date && state.redlines.date < today) {
-      state.redlines.date = today;
+      state.redlines = { date: lToday, items: structuredClone(DEMO_STATE.redlines.items) };
+      changed = true;
+    } else if (state.redlines.date && state.redlines.date < lToday) {
+      state.redlines.date = lToday;
       state.redlines.items.forEach((it) => { it.done = false; });
+      changed = true;
     }
+
+    (state.tasks || []).forEach((t) => {
+      if (t.done && !t.archived && t.date && t.date < lToday) {
+        t.archived = true;
+        changed = true;
+      }
+    });
+
+    if (changed && autoSave) saveLocalState(true);
+    return changed;
   }
 
-  // ========== 评分计算（游戏化上分） ==========
-  function calcTodayScore() {
+  // ========== 清爽完成度计算（无中二段位） ==========
+  function calcTodayProgress() {
     const activeTasks = (state.tasks || []).filter((t) => !t.archived);
     const doneTasks = activeTasks.filter((t) => t.done).length;
-    const taskScore = activeTasks.length ? Math.round((doneTasks / activeTasks.length) * 40) : 40;
-
     const rItems = state.redlines?.items || [];
-    const rlScore = rItems.filter((r) => r.done).length * 10;
+    const doneRedlines = rItems.filter((r) => r.done).length;
+
+    const totalUnits = activeTasks.length + rItems.length;
+    const doneUnits = doneTasks + doneRedlines;
+    const pct = totalUnits ? Math.round((doneUnits / totalUnits) * 100) : 0;
 
     const today = todayStr();
     const todaySpent = (state.finance?.expenses || [])
       .filter((e) => e.date === today)
       .reduce((s, e) => s + Number(e.amount || 0), 0);
     const limit = Number(state.finance?.dailyLimit || 33);
-    const budgetScore = todaySpent <= limit ? 20 : Math.max(0, Math.round(20 - (todaySpent - limit) * 2));
+    const budgetOk = todaySpent <= limit;
 
-    const total = Math.min(100, taskScore + rlScore + budgetScore);
-    let rank = '🔩 黑铁起步';
-    if (total >= 90) rank = '🏆 赋能战魂';
-    else if (total >= 80) rank = '💎 超凡入圣';
-    else if (total >= 65) rank = '🥇 黄金稳健';
-    else if (total >= 45) rank = '🥈 白银热身';
+    let label = '稳步推进中';
+    if (pct >= 100 && budgetOk) label = '✅ 今日全部达成';
+    else if (pct >= 75) label = '状态很稳';
+    else if (pct >= 40) label = '进行中';
 
-    return { total, rank, taskScore, rlScore, budgetScore };
+    return { pct, label, doneTasks, totalTasks: activeTasks.length, doneRedlines, totalRedlines: rItems.length, budgetOk };
   }
 
   // ========== 渲染模块 ==========
@@ -446,16 +490,16 @@
   }
 
   function renderScoreCard() {
-    const sc = calcTodayScore();
-    document.getElementById('todayScore').textContent = sc.total;
-    document.getElementById('rankBadge').textContent = sc.rank;
+    const pr = calcTodayProgress();
+    document.getElementById('todayScore').textContent = `${pr.pct}%`;
+    document.getElementById('rankBadge').textContent = pr.label;
     document.getElementById('scoreBreakdown').textContent =
-      `任务 ${sc.taskScore} · 红线 ${sc.rlScore} · 预算 ${sc.budgetScore}`;
+      `任务 ${pr.doneTasks}/${pr.totalTasks} · 红线 ${pr.doneRedlines}/${pr.totalRedlines} · ${pr.budgetOk ? '预算正常' : '预算超标'}`;
     const st = state.streak || { currentDays: 0, bestDays: 0, lastCheckDate: '' };
     document.getElementById('streakDays').textContent = st.currentDays || 0;
     document.getElementById('streakBest').textContent = st.bestDays || 0;
     const btn = document.getElementById('btnCheckinDay');
-    const checkedToday = st.lastCheckDate === todayStr();
+    const checkedToday = st.lastCheckDate === logicalTodayStr();
     btn.textContent = checkedToday ? '✅ 今日已结算' : '今日结算';
     btn.disabled = checkedToday;
     btn.style.opacity = checkedToday ? '0.6' : '1';
@@ -797,21 +841,21 @@
       e.target.textContent = hidden ? '展开全天作息 ▾' : '收起全天作息 ▴';
     });
 
-    // 今日结算连胜
+    // 今日结算连胜（按凌晨 04:00 逻辑日结算）
     document.getElementById('btnCheckinDay').addEventListener('click', () => {
-      const sc = calcTodayScore();
-      const today = todayStr();
+      const pr = calcTodayProgress();
+      const lToday = logicalTodayStr();
       state.streak = state.streak || { currentDays: 0, bestDays: 0, lastCheckDate: '', history: [] };
-      if (state.streak.lastCheckDate === today) return;
-      if (sc.total < 60 && !confirm(`当前得分 ${sc.total} 分（低于 60 分及格线），确定现在结算今日打卡吗？`)) return;
+      if (state.streak.lastCheckDate === lToday) return;
+      if (pr.pct < 50 && !confirm(`当前今日完成度 ${pr.pct}%，确定现在结算今日打卡吗？`)) return;
       state.streak.currentDays = (state.streak.currentDays || 0) + 1;
       state.streak.bestDays = Math.max(state.streak.bestDays || 0, state.streak.currentDays);
-      state.streak.lastCheckDate = today;
+      state.streak.lastCheckDate = lToday;
       state.streak.history = state.streak.history || [];
-      state.streak.history.push({ date: today, score: sc.total, rank: sc.rank });
+      state.streak.history.push({ date: lToday, pct: pr.pct });
       saveLocalState();
       renderScoreCard();
-      showToast(`🔥 结算成功！${sc.rank} · 已连续守约 ${state.streak.currentDays} 天！`);
+      showToast(`🔥 结算成功！已连续守约 ${state.streak.currentDays} 天！`);
     });
 
     // 任务：勾选/编辑/删除/归档已完成
@@ -862,21 +906,21 @@
       const input = document.getElementById('inputNewTask');
       const title = input.value.trim();
       if (!title) return;
-      state.tasks.push({ id: `t-${Date.now()}`, title, tag: '今日', done: false, archived: false, date: todayStr() });
+      state.tasks.push({ id: `t-${Date.now()}`, title, tag: '今日', done: false, archived: false, date: logicalTodayStr() });
       input.value = '';
       saveLocalState();
       renderTasks();
       showToast('已添加任务');
     });
 
-    // 红线打卡
+    // 红线打卡（按凌晨 04:00 逻辑日归属）
     document.getElementById('redlineGrid').addEventListener('click', (e) => {
       const btn = e.target.closest('.redline-btn');
       if (!btn) return;
       const item = (state.redlines?.items || []).find((i) => i.id === btn.dataset.rid);
       if (item) {
         item.done = !item.done;
-        state.redlines.date = todayStr();
+        state.redlines.date = logicalTodayStr();
         saveLocalState();
         renderRedlines();
       }
@@ -1311,7 +1355,7 @@
 
   // ========== 启动 ==========
   function init() {
-    ensureDailyRedlines();
+    rolloverDayIfNeeded(false);
     bindEvents();
     renderAll();
     setInterval(renderNowCard, 30000);
