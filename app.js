@@ -1379,7 +1379,9 @@
     const inboxInput = document.getElementById('inputInbox');
     inboxInput.addEventListener('input', () => {
       inboxInput.style.height = '38px';
-      inboxInput.style.height = `${Math.min(110, inboxInput.scrollHeight)}px`;
+      const h = Math.min(110, inboxInput.scrollHeight);
+      inboxInput.style.height = `${h}px`;
+      inboxInput.style.overflowY = inboxInput.scrollHeight > 110 ? 'auto' : 'hidden';
     });
 
     // 聊天选图/拍照预览
