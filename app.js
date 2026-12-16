@@ -6,6 +6,26 @@
   const SHA_KEY = 'zuoge_os_sha_v1';
   const DIRTY_KEY = 'zuoge_os_dirty_v1';
 
+  const DEFAULT_TRAINING_PLAN = {
+    activeStage: 1,
+    stages: [
+      {
+        stage: 1,
+        name: '阶段 1 · 稳节奏期（第 1–2 周）',
+        summary: '每周 3 次有氧爬坡 40min（坡12 速4.4）',
+        fallback: '低门槛兜底：不想去健身房 → 操场快走 20min 也算打卡完成',
+        items: ['健身房爬坡 40min（坡 12 / 速 4.4，心率微喘能说话）', '练后小腿/大腿拉伸 5min', '目标：先守住不断档，不硬上大重量']
+      },
+      {
+        stage: 2,
+        name: '阶段 2 · 力量+有氧期（第 3–8 周）',
+        summary: '每周 3 次上肢/核心力量 + 20–30min 有氧',
+        fallback: '先做力量再做有氧；状态差时只保底 20min 有氧',
+        items: ['上肢（重点）：卧推 / 推举 / 高位下拉 / 坐姿划船（各 3×12）', '下肢与核心：深蹲或腿举 3×12 + 平板支撑 3 组', '收尾有氧：爬坡或快走 20–30min']
+      }
+    ]
+  };
+
   // 公开仓绝不含个人隐私数据，仅作未连接 Token 时的占位演示
   const DEMO_STATE = {
     version: 4,
@@ -55,7 +75,9 @@
     },
     fitness: {
       weeklyClimbTarget: 3,
+      dailyCalorieTarget: 1750,
       weekStart: todayStr(),
+      trainingPlan: structuredClone(DEFAULT_TRAINING_PLAN),
       workouts: [],
       climbs: [],
       weights: [{ date: todayStr(), kg: 80.0 }],
@@ -69,7 +91,8 @@
     pinnedMemos: [{ id: 'pm-demo', title: '置顶长期备忘示例：重要提醒永远钉在顶部不被刷下去', done: false, createdAt: todayStr() }],
     personalHabits: {
       rhythm: { weeklyLimit: 2, logs: [] },
-      handCare: { startDate: todayStr(), bestDays: 1, lastCheckDate: '', resetCount: 0, photos: [] }
+      handCare: { startDate: todayStr(), bestDays: 1, lastCheckDate: '', resetCount: 0, photos: [] },
+      bodyCheck: { photos: [] }
     },
     inbox: [
       { id: 'ai-demo', role: 'ai', author: 'AI 管家', time: `${todayStr()} 09:00`, tag: 'AI回复', archived: false, text: '欢迎使用 V4 气泡对话流！底部支持 5000 字语音碎碎念和 📷 拍照打卡。' }
@@ -87,6 +110,7 @@
   let walletScope = 'week';
   let inboxFilter = 'active';
   let selectedWorkoutType = '健身房爬坡';
+  let selectedBodyAngle = '正面';
   let debtExpanded = false;
 
   // 私有照片 Blob 内存缓存（path -> objectURL）与待发送照片暂存
@@ -252,7 +276,11 @@
     s.finance.incomes = s.finance.incomes || [];
     s.finance.expenses = s.finance.expenses || [];
     s.finance.monthlyArchive = s.finance.monthlyArchive || {};
-    s.fitness = s.fitness || { weeklyClimbTarget: 3, weekStart: todayStr(), workouts: [], climbs: [], weights: [], measurements: [], mealPhotos: [], rules: [] };
+    s.fitness = s.fitness || { weeklyClimbTarget: 3, dailyCalorieTarget: 1750, weekStart: todayStr(), workouts: [], climbs: [], weights: [], measurements: [], mealPhotos: [], rules: [] };
+    s.fitness.dailyCalorieTarget = Number(s.fitness.dailyCalorieTarget || 1750);
+    if (!s.fitness.trainingPlan || !Array.isArray(s.fitness.trainingPlan.stages) || !s.fitness.trainingPlan.stages.length) {
+      s.fitness.trainingPlan = structuredClone(DEFAULT_TRAINING_PLAN);
+    }
     if (!s.fitness.workouts) {
       s.fitness.workouts = (s.fitness.climbs || []).map((c) => ({ id: c.id, date: c.date, time: c.time || '', type: '健身房爬坡', mins: 40, note: c.note || '' }));
     }
@@ -275,6 +303,11 @@
       ...(s.personalHabits.handCare || {})
     };
     s.personalHabits.handCare.photos = s.personalHabits.handCare.photos || [];
+    s.personalHabits.bodyCheck = {
+      photos: [],
+      ...(s.personalHabits.bodyCheck || {})
+    };
+    s.personalHabits.bodyCheck.photos = s.personalHabits.bodyCheck.photos || [];
     s.inbox = (s.inbox || []).map((i) => ({ archived: false, role: 'user', ...i }));
     return s;
   }
@@ -440,6 +473,15 @@
         (x) => x.id
       )
     };
+    merged.personalHabits.bodyCheck = {
+      photos: dedup(
+        remote.personalHabits?.bodyCheck?.photos,
+        local.personalHabits?.bodyCheck?.photos,
+        (x) => x.id
+      )
+    };
+    if (local.fitness?.dailyCalorieTarget) merged.fitness.dailyCalorieTarget = local.fitness.dailyCalorieTarget;
+    if (local.fitness?.trainingPlan?.activeStage) merged.fitness.trainingPlan = local.fitness.trainingPlan;
     merged.inbox = dedupMono(remote.inbox, local.inbox, (i) => i.id);
     merged.tasks = dedupMono(remote.tasks, local.tasks, (t) => t.id);
     if ((local.streak?.currentDays || 0) >= (remote.streak?.currentDays || 0)) merged.streak = local.streak;
@@ -814,9 +856,19 @@
     // 14 天吃动日历
     renderCalendar14();
 
-    // 今日饮食联动（自动拉取钱包今日餐饮）+ 餐盘照
+    // 今日饮食联动（自动拉取钱包今日餐饮）+ 热量预估条 + 餐盘照
     const today = todayStr();
     const todayMeals = (state.finance?.expenses || []).filter((e) => e.date === today && e.cat === '餐饮');
+    const calTarget = Math.max(1000, Number(fit.dailyCalorieTarget || 1750));
+    const totalKcal = todayMeals.reduce((sum, m) => sum + Number(m.kcal || 0), 0);
+    const hasKcal = todayMeals.some((m) => Number(m.kcal || 0) > 0);
+    document.getElementById('todayCalorieText').textContent = hasKcal
+      ? `约 ${totalKcal} / ${calTarget} kcal`
+      : `待估算 / ${calTarget} kcal`;
+    const calBar = document.getElementById('todayCalorieBar');
+    calBar.style.width = `${Math.min(100, Math.round((totalKcal / calTarget) * 100))}%`;
+    calBar.className = `progress-fill ${totalKcal > calTarget ? 'fill-danger' : 'fill-green'}`;
+
     const mealsEl = document.getElementById('todayMealsList');
     mealsEl.innerHTML = todayMeals.map((m) => `
       <div class="meal-row">
@@ -824,7 +876,10 @@
           ${m.photoPath ? `<img class="exp-thumb" data-photo-path="${esc(m.photoPath)}" data-viewphoto="${esc(m.photoPath)}" data-viewcap="${esc(`${m.date} ${m.time || ''} · ${m.label} (¥${Number(m.amount).toFixed(2)})`)}" alt="餐盘照" />` : ''}
           <span class="meal-row-text">🍽️ ${esc(m.time || '')} ${esc(m.label)}</span>
         </div>
-        <strong class="accent-amber">¥${Number(m.amount).toFixed(1)}</strong>
+        <div class="meal-row-right">
+          <strong class="accent-amber">¥${Number(m.amount).toFixed(1)}</strong>
+          ${m.kcal ? `<span class="meal-kcal">~${Number(m.kcal)} kcal</span>` : ''}
+        </div>
       </div>
     `).join('') || '<div class="muted small">今日还没有餐饮记账（点右上角「+ 记一餐」或在钱包记餐饮并拍照，这里会自动同步！）</div>';
     hydratePrivatePhotos(mealsEl);
@@ -839,7 +894,8 @@
     `).join('');
     hydratePrivatePhotos(strip);
 
-    // 运动打卡
+    // 阶段训练计划 + 运动打卡
+    renderTrainingPlan();
     const workouts = fit.workouts || [];
     const targetC = Number(fit.weeklyClimbTarget || 3);
     document.getElementById('climbStatus').textContent = workouts.length >= targetC ? `${workouts.length}/${targetC} 🏆` : `${workouts.length}/${targetC}`;
@@ -897,15 +953,43 @@
     grid.innerHTML = cells.join('');
   }
 
+  function renderTrainingPlan() {
+    const tp = state.fitness?.trainingPlan || DEFAULT_TRAINING_PLAN;
+    const stages = tp.stages || DEFAULT_TRAINING_PLAN.stages;
+    const activeNum = Number(tp.activeStage || 1);
+    const active = stages.find((s) => Number(s.stage) === activeNum) || stages[0];
+    document.getElementById('trainingPlanBrief').innerHTML = active
+      ? `<strong>📋 ${esc(active.name)}</strong><br/>${esc(active.summary)}<div class="muted small" style="margin-top:2px;">${esc(active.fallback || '')}</div>`
+      : '';
+    document.getElementById('trainingPlanDrawer').innerHTML = stages.map((st) => {
+      const isCur = Number(st.stage) === activeNum;
+      return `
+        <div class="plan-stage ${isCur ? 'active' : ''}">
+          <div class="plan-stage-head">
+            <strong>${esc(st.name)}</strong>
+            ${isCur ? '<span class="badge-count">当前阶段</span>' : `<button type="button" class="link-btn" data-setstage="${st.stage}">切换此阶段</button>`}
+          </div>
+          <div class="muted small">${esc(st.summary)}</div>
+          <ul class="rule-list" style="margin-top:4px;font-size:11.5px;">${(st.items || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+        </div>
+      `;
+    }).join('');
+  }
+
   function renderMeasurements() {
     const list = (state.fitness?.measurements || []).slice().sort((a, b) => a.date.localeCompare(b.date));
     const el = document.getElementById('measureSummary');
+    const remindPill = document.getElementById('measureRemindPill');
     if (!list.length) {
-      el.innerHTML = '<div class="muted small">尚未录入身体围度，软皮尺到货后点右上角录入，AI 直接帮你网购挑码！</div>';
+      remindPill?.classList.add('hidden');
+      el.innerHTML = '<div class="muted small">尚未录入身体围度，软皮尺到货后点右上角录入，之后每 7 天提醒更新一次！</div>';
       return;
     }
     const latest = list[list.length - 1];
     const prev = list.length >= 2 ? list[list.length - 2] : null;
+    const daysSince = Math.max(0, diffDays(todayStr(), latest.date));
+    const leftDays = Math.max(0, 7 - daysSince);
+    remindPill?.classList.toggle('hidden', daysSince < 7);
     const fields = [
       ['chest', '胸围', 'cm'], ['belly', '腹围', 'cm'], ['shoulder', '肩宽', 'cm'],
       ['topLen', '衣长', 'cm'], ['waist', '裤腰', 'cm'], ['hip', '臀围', 'cm'],
@@ -919,7 +1003,8 @@
       }
       return `<span class="m-pill">${name} <strong>${latest[k]}</strong>${unit}${delta}</span>`;
     }).join('');
-    el.innerHTML = `<div class="muted small">最近测量：${esc(latest.date)}（共 ${list.length} 期）</div><div class="measure-tags">${pills}</div>`;
+    const cycleNote = leftDays === 0 ? ' · 已满 7 天，可更新本周围度' : ` · 距下次每周测量还有 ${leftDays} 天`;
+    el.innerHTML = `<div class="muted small">最近测量：${esc(latest.date)}（共 ${list.length} 期${cycleNote}）</div><div class="measure-tags">${pills}</div>`;
   }
 
   function renderWeightChart(weights) {
@@ -997,12 +1082,28 @@
     hydratePrivatePhotos(container);
   }
 
+  function getPrivateWeeklyDue() {
+    const today = todayStr();
+    const handPhotos = state.personalHabits?.handCare?.photos || [];
+    const bodyPhotos = state.personalHabits?.bodyCheck?.photos || [];
+    const handDue = !handPhotos.length || diffDays(today, handPhotos[handPhotos.length - 1].date) >= 7;
+    const bodyDue = !bodyPhotos.length || diffDays(today, bodyPhotos[bodyPhotos.length - 1].date) >= 7;
+    return { handDue, bodyDue };
+  }
+
+  function renderPrivateRemindDot() {
+    const { handDue, bodyDue } = getPrivateWeeklyDue();
+    document.getElementById('privateRemindDot')?.classList.toggle('hidden', !(handDue || bodyDue));
+  }
+
   function renderPrivateHabits() {
     const ph = state.personalHabits;
     const rhythm = ph.rhythm;
     const hand = ph.handCare;
+    const body = ph.bodyCheck;
     const today = todayStr();
     const mon = weekMondayStr();
+    const { handDue, bodyDue } = getPrivateWeeklyDue();
 
     // 1. 节律额度
     const limit = Math.max(1, Number(rhythm.weeklyLimit || 2));
@@ -1040,13 +1141,14 @@
       `;
     }).join('') || '<div class="muted small">暂无记录，按健康节奏稳步来就行</div>';
 
-    // 2. 手部养护
+    // 2. 手部养护（每周一次对比照）
     const startDate = hand.startDate || today;
     const streak = Math.max(1, diffDays(today, startDate) + 1);
     const best = Math.max(Number(hand.bestDays || 0), streak);
     document.getElementById('handStreakDays').textContent = streak;
     document.getElementById('handBestDays').textContent = best;
     document.getElementById('handStartMeta').textContent = `起算：${startDate}${hand.resetCount ? ` · 重启 ${hand.resetCount} 次` : ''}`;
+    document.getElementById('handRemindPill')?.classList.toggle('hidden', !handDue);
 
     const checkedToday = hand.lastCheckDate === logicalTodayStr();
     const checkBtn = document.getElementById('btnHandDailyCheck');
@@ -1056,14 +1158,14 @@
     const photos = (hand.photos || []).slice().reverse();
     const cycleEl = document.getElementById('handPhotoCycleText');
     if (!photos.length) {
-      cycleEl.textContent = '建议先拍 1 张初始基准照，之后每 14 天拍一张看甲床恢复对比';
+      cycleEl.textContent = '建议先拍 1 张初始基准照，之后每 7 天对比一次看甲床恢复';
     } else {
       const lastPhotoDate = photos[0].date;
       const passed = Math.max(0, diffDays(today, lastPhotoDate));
-      const left = Math.max(0, 14 - passed);
+      const left = Math.max(0, 7 - passed);
       cycleEl.textContent = left === 0
-        ? `📸 距上次对比照已满 ${passed} 天，今天正好可以拍一张新对比照！`
-        : `上次对比照：${lastPhotoDate}（距下次 14 天对比还剩 ${left} 天）`;
+        ? `📸 距上次手部对比已满 ${passed} 天，今天正好拍一张本周对比！`
+        : `上次对比：${lastPhotoDate}（距下次每周对比还剩 ${left} 天）`;
     }
 
     const strip = document.getElementById('handPhotoStrip');
@@ -1075,6 +1177,32 @@
       </div>
     `).join('');
     hydratePrivatePhotos(strip);
+
+    // 3. 身材状态周对比（私密）
+    const bPhotos = (body.photos || []).slice().reverse();
+    document.getElementById('bodyPhotoCount').textContent = `${bPhotos.length} 张`;
+    document.getElementById('bodyRemindPill')?.classList.toggle('hidden', !bodyDue);
+    const bodyCycleEl = document.getElementById('bodyPhotoCycleText');
+    if (!bPhotos.length) {
+      bodyCycleEl.textContent = '还没拍基准照，先在同一光线下拍一张记录起点，之后每 7 天提醒一次对比（仅私密抽屉可见）';
+    } else {
+      const lastBDate = bPhotos[0].date;
+      const passedB = Math.max(0, diffDays(today, lastBDate));
+      const leftB = Math.max(0, 7 - passedB);
+      bodyCycleEl.textContent = leftB === 0
+        ? `📸 距上次状态照已满 ${passedB} 天，今天正好拍一张记录本周变化！`
+        : `上次记录：${lastBDate}（距下次每周对比还剩 ${leftB} 天）`;
+    }
+    const bStrip = document.getElementById('bodyPhotoStrip');
+    bStrip.innerHTML = bPhotos.map((p) => `
+      <div class="photo-card" data-viewphoto="${esc(p.photoPath)}" data-viewcap="${esc(`${p.date} ${p.time || ''} · ${p.angle || '正面'}${p.weightKg ? ` · ${p.weightKg}kg` : ''}`)}">
+        <button type="button" class="photo-del-btn" data-bphotodel="${esc(p.id)}" title="删除照片">✕</button>
+        <img data-photo-path="${esc(p.photoPath)}" alt="身材状态记录" />
+        <div class="photo-cap">${esc(p.date.slice(5))} ${esc(p.angle || '正面')}</div>
+      </div>
+    `).join('');
+    hydratePrivatePhotos(bStrip);
+    renderPrivateRemindDot();
   }
 
   function renderAll() {
@@ -1088,6 +1216,7 @@
     renderWallet();
     renderFitness();
     renderInbox();
+    renderPrivateRemindDot();
     if (!document.getElementById('sheetPrivateHabits')?.classList.contains('hidden')) {
       renderPrivateHabits();
     }
@@ -1214,6 +1343,11 @@
       document.getElementById('expPhotoPicker').classList.remove('hidden');
     };
 
+    const syncExpCalVisibility = () => {
+      const isMeal = document.getElementById('expCat').value === '餐饮';
+      document.getElementById('expCalField')?.classList.toggle('hidden', !isMeal);
+    };
+
     const openExpenseSheet = ({ expense = null, defaultCat = '餐饮' } = {}) => {
       clearExpPhotoUI();
       if (expense) {
@@ -1224,6 +1358,7 @@
         document.getElementById('expAmount').value = expense.amount;
         document.getElementById('expLabel').value = expense.label;
         document.getElementById('expCat').value = expense.cat || '餐饮';
+        document.getElementById('expKcal').value = expense.kcal || '';
         if (editingExpPhotoPath) {
           const img = document.getElementById('expPhotoPreviewImg');
           img.dataset.photoPath = editingExpPhotoPath;
@@ -1240,9 +1375,18 @@
         document.getElementById('expAmount').value = '';
         document.getElementById('expLabel').value = '';
         document.getElementById('expCat').value = defaultCat;
+        document.getElementById('expKcal').value = '';
       }
+      syncExpCalVisibility();
       openSheet('sheetExpense');
     };
+
+    document.getElementById('expCat').addEventListener('change', syncExpCalVisibility);
+    document.querySelectorAll('.cal-chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.getElementById('expKcal').value = btn.dataset.kcal;
+      });
+    });
 
     document.getElementById('btnOpenExpSheet').addEventListener('click', () => openExpenseSheet());
     document.getElementById('btnOpenMealLog').addEventListener('click', () => openExpenseSheet({ defaultCat: '餐饮' }));
@@ -1272,6 +1416,8 @@
       const amt = parseFloat(document.getElementById('expAmount').value);
       const label = document.getElementById('expLabel').value.trim();
       const cat = document.getElementById('expCat').value;
+      const kcalRaw = parseInt(document.getElementById('expKcal').value, 10);
+      const kcal = cat === '餐饮' && !Number.isNaN(kcalRaw) && kcalRaw > 0 ? kcalRaw : null;
       if (!amt || amt <= 0 || !label) return;
 
       const submitBtn = document.getElementById('btnSubmitExpense');
@@ -1293,6 +1439,8 @@
             rec.amount = Number(amt.toFixed(2));
             rec.label = label;
             rec.cat = cat;
+            if (kcal) rec.kcal = kcal;
+            else delete rec.kcal;
             if (photoPath) rec.photoPath = photoPath;
             else delete rec.photoPath;
 
@@ -1321,12 +1469,13 @@
             showToast(photoPath ? '✅ 已更新记录并同步照片' : '✅ 支出记录已修改');
           }
         } else {
-          addExpense(amt, label, cat, photoPath);
+          addExpense(amt, label, cat, photoPath, kcal);
         }
         editingExpId = null;
         clearExpPhotoUI();
         document.getElementById('expAmount').value = '';
         document.getElementById('expLabel').value = '';
+        document.getElementById('expKcal').value = '';
         closeSheet('sheetExpense');
       } catch (err) {
         showToast(`⚠️ ${err.message}`);
@@ -1358,6 +1507,7 @@
       document.getElementById('cfgWeekBudget').value = state.finance.weeklyBudget || 203.68;
       document.getElementById('cfgWeekIncome').value = state.finance.weeklyIncome || 368;
       document.getElementById('cfgClimbTarget').value = state.fitness.weeklyClimbTarget || 3;
+      document.getElementById('cfgDailyKcal').value = state.fitness.dailyCalorieTarget || 1750;
       openSheet('sheetBudget');
     });
     document.getElementById('formBudgetCfg').addEventListener('submit', (e) => {
@@ -1366,6 +1516,7 @@
       state.finance.weeklyBudget = parseFloat(document.getElementById('cfgWeekBudget').value) || 0;
       state.finance.weeklyIncome = parseFloat(document.getElementById('cfgWeekIncome').value) || 368;
       state.fitness.weeklyClimbTarget = parseInt(document.getElementById('cfgClimbTarget').value, 10) || 3;
+      state.fitness.dailyCalorieTarget = parseInt(document.getElementById('cfgDailyKcal').value, 10) || 1750;
       closeSheet('sheetBudget');
       saveLocalState();
       renderAll();
@@ -1581,6 +1732,19 @@
       '上肢核心力量': '如：推胸+下拉+平板',
       '快走': '如：操场5公里'
     };
+    document.getElementById('btnTogglePlan')?.addEventListener('click', (e) => {
+      const hidden = document.getElementById('trainingPlanDrawer').classList.toggle('hidden');
+      e.target.textContent = hidden ? '训练计划 ▾' : '收起计划 ▴';
+    });
+    document.getElementById('trainingPlanDrawer')?.addEventListener('click', (e) => {
+      const stNum = parseInt(e.target.dataset.setstage, 10);
+      if (!stNum) return;
+      state.fitness.trainingPlan.activeStage = stNum;
+      saveLocalState();
+      renderTrainingPlan();
+      showToast(`✅ 已切换到阶段 ${stNum} 训练计划`);
+    });
+
     document.getElementById('btnOpenWorkoutSheet').addEventListener('click', () => openSheet('sheetWorkout'));
     document.getElementById('workoutTypes').addEventListener('click', (e) => {
       const btn = e.target.closest('.wtype-chip');
@@ -1931,6 +2095,49 @@
       showToast('↺ 已重新起算，补涂护甲继续稳住');
     });
 
+    document.getElementById('bodyAngleTabs')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.seg-btn');
+      if (!btn) return;
+      selectedBodyAngle = btn.dataset.angle || '正面';
+      document.querySelectorAll('#bodyAngleTabs .seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
+    });
+
+    document.getElementById('inputBodyPhoto')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      try {
+        showToast('📷 正在私密上传身材状态照...');
+        const { base64, dataUrl, kb } = await compressImageFile(file);
+        const photoPath = await uploadPhotoToPrivateRepo(base64, dataUrl, 'body');
+        const weights = (state.fitness?.weights || []).slice().sort((a, b) => a.date.localeCompare(b.date));
+        const latestKg = weights.length ? Number(weights[weights.length - 1].kg) : null;
+        state.personalHabits.bodyCheck.photos.push({
+          id: `bp-${Date.now()}`,
+          date: todayStr(),
+          time: nowTimeStr(),
+          angle: selectedBodyAngle,
+          ...(latestKg ? { weightKg: latestKg } : {}),
+          photoPath
+        });
+        saveLocalState();
+        renderPrivateHabits();
+        showToast(`✅ 状态照已存私有仓（${kb} KB，仅私密抽屉可见）`);
+      } catch (err) {
+        showToast(`⚠️ 上传失败：${err.message}`);
+      }
+    });
+
+    document.getElementById('bodyPhotoStrip')?.addEventListener('click', (e) => {
+      const delId = e.target.dataset.bphotodel;
+      if (!delId) return;
+      e.stopPropagation();
+      state.personalHabits.bodyCheck.photos = state.personalHabits.bodyCheck.photos.filter((p) => p.id !== delId);
+      saveLocalState();
+      renderPrivateHabits();
+      showToast('已移除该张状态照');
+    });
+
     document.getElementById('btnResetLocal').addEventListener('click', () => {
       localStorage.removeItem(DATA_KEY); localStorage.removeItem(SHA_KEY); localStorage.removeItem(DIRTY_KEY);
       isDirty = false; remoteSha = ''; state = normalizeState(structuredClone(DEMO_STATE));
@@ -1939,14 +2146,15 @@
     });
   }
 
-  function addExpense(amount, label, cat, photoPath = null) {
+  function addExpense(amount, label, cat, photoPath = null, kcal = null) {
     const expId = `e-${Date.now()}`;
     const dStr = todayStr();
     const tStr = nowTimeStr();
     state.finance.expenses.push({
       id: expId, date: dStr, time: tStr,
       amount: Number(amount.toFixed(2)), label, cat,
-      ...(photoPath ? { photoPath } : {})
+      ...(photoPath ? { photoPath } : {}),
+      ...(kcal ? { kcal } : {})
     });
     if (cat === '餐饮' && photoPath) {
       state.fitness.mealPhotos = state.fitness.mealPhotos || [];

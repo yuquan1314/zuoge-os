@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=4.5" />
+  <link rel="stylesheet" href="./styles.css?v=4.6" />
 </head>
 <body>
   <div class="bg-glow" aria-hidden="true"></div>
@@ -19,9 +19,9 @@
   <!-- 顶部栏 -->
   <header class="topbar">
     <div class="brand">
-      <div class="brand-badge" id="brandBadge">Z</div>
+      <div class="brand-badge" id="brandBadge">Z<span class="badge-dot hidden" id="privateRemindDot"></span></div>
       <div>
-        <div class="brand-title">佐哥 OS <button type="button" class="ver-tag" id="appVersion" title="点此强制检查并更新前端版本">V4.5</button></div>
+        <div class="brand-title">佐哥 OS <button type="button" class="ver-tag" id="appVersion" title="点此强制检查并更新前端版本">V4.6</button></div>
         <div class="brand-sub" id="headerDate">加载中...</div>
       </div>
     </div>
@@ -253,16 +253,28 @@
           </div>
         </div>
         <div class="muted small" style="margin-bottom:8px;">在「钱包」记餐饮时顺手拍照会自动同步到这里，点小图可放大，AI 随时看图复盘</div>
+        <div class="cal-summary-box" id="calorieSummaryBox">
+          <div class="cal-summary-head">
+            <span class="muted small">今日估算热量</span>
+            <strong id="todayCalorieText">0 / 1750 kcal</strong>
+          </div>
+          <div class="progress-bar" style="margin-bottom:0;"><div class="progress-fill fill-green" id="todayCalorieBar"></div></div>
+        </div>
         <div class="meal-sync-list" id="todayMealsList"></div>
         <div class="photo-strip" id="mealPhotoStrip"></div>
       </div>
 
-      <!-- 本周运动打卡 -->
+      <!-- 本周运动打卡 + 阶段计划 -->
       <div class="card">
         <div class="card-head">
           <span class="card-title">🏃 本周运动 <span class="badge-count" id="climbStatus">0 / 3</span></span>
-          <button class="btn-mini btn-mini-green" id="btnOpenWorkoutSheet">🔥 +1 打卡</button>
+          <div class="head-right">
+            <button class="link-btn" id="btnTogglePlan">训练计划 ▾</button>
+            <button class="btn-mini btn-mini-green" id="btnOpenWorkoutSheet">🔥 +1 打卡</button>
+          </div>
         </div>
+        <div class="plan-brief" id="trainingPlanBrief"></div>
+        <div class="plan-drawer hidden" id="trainingPlanDrawer"></div>
         <div class="climb-circles" id="climbCircles"></div>
         <div class="climb-log" id="climbLog"></div>
       </div>
@@ -270,7 +282,7 @@
       <!-- 📏 9 项身体围度 -->
       <div class="card">
         <div class="card-head">
-          <span class="card-title">📏 身体围度档案</span>
+          <span class="card-title">📏 身体围度档案 <span class="remind-pill hidden" id="measureRemindPill">⏰ 该测围度</span></span>
           <button class="link-btn" id="btnOpenMeasureSheet">录入 9 项 ▾</button>
         </div>
         <div class="measure-summary" id="measureSummary">尚未录入，软皮尺到货后点右上角录入</div>
@@ -399,6 +411,16 @@
             <option value="其他">其他</option>
           </select>
         </label>
+        <div class="exp-cal-field" id="expCalField">
+          <span class="exp-field-label">热量粗估 (kcal，选填，留空可由 AI 看餐盘照补估)</span>
+          <div class="cal-quick-row">
+            <button type="button" class="cal-chip" data-kcal="150">加餐 150</button>
+            <button type="button" class="cal-chip" data-kcal="380">轻餐 380</button>
+            <button type="button" class="cal-chip" data-kcal="550">常规 550</button>
+            <button type="button" class="cal-chip" data-kcal="750">偏丰 750</button>
+          </div>
+          <input type="number" step="10" min="0" max="3000" id="expKcal" placeholder="可选：如 550（不填也能记）" />
+        </div>
         <div class="exp-photo-field">
           <span class="exp-field-label">餐盘 / 凭证照片（可选，拍照或相册选图，存私有仓）</span>
           <div class="exp-photo-picker" id="expPhotoPicker">
@@ -447,6 +469,7 @@
         <label>本周总预算 (¥)<input type="number" step="0.01" min="0" id="cfgWeekBudget" required /></label>
         <label>每周默认生活费 (¥)<input type="number" step="1" min="0" id="cfgWeekIncome" required /></label>
         <label>每周运动打卡目标 (次)<input type="number" step="1" min="1" max="14" id="cfgClimbTarget" required /></label>
+        <label>每日减脂参考热量 (kcal)<input type="number" step="50" min="1000" max="4000" id="cfgDailyKcal" required /></label>
         <button type="submit" class="btn-primary btn-full mt-6">保存设置</button>
       </form>
     </div>
@@ -600,7 +623,7 @@
       <!-- 模块 2：手部养护 -->
       <div class="habit-panel mt-10">
         <div class="card-head" style="margin-bottom:8px;">
-          <span class="card-title">✨ 手部养护</span>
+          <span class="card-title">✨ 手部养护 <span class="remind-pill hidden" id="handRemindPill">⏰ 该拍本周照</span></span>
           <span class="muted small">最高 <strong id="handBestDays">0</strong> 天</span>
         </div>
         <div class="habit-hero-row">
@@ -612,15 +635,35 @@
             <span id="handCheckIcon">⬜</span><span>今日已养护/修边</span>
           </button>
         </div>
-        <div class="muted small mt-10" id="handPhotoCycleText">建议先拍 1 张初始照，之后每 14 天对比一次</div>
+        <div class="muted small mt-10" id="handPhotoCycleText">建议先拍 1 张初始照，之后每周对比一次</div>
         <div class="habit-btn-row mt-10">
           <label class="btn-mini btn-mini-green habit-action-btn upload-label">
-            📷 拍对比照
+            📷 拍手部对比
             <input type="file" id="inputHandPhoto" accept="image/*" class="hidden" />
           </label>
           <button type="button" class="btn-ghost habit-action-btn" id="btnResetHandCare">↺ 重新计数</button>
         </div>
         <div class="photo-strip" id="handPhotoStrip"></div>
+      </div>
+
+      <!-- 模块 3：身材状态周对比档案（私密） -->
+      <div class="habit-panel mt-10">
+        <div class="card-head" style="margin-bottom:8px;">
+          <span class="card-title">📸 身材状态周对比 <span class="remind-pill hidden" id="bodyRemindPill">⏰ 该拍本周照</span></span>
+          <span class="muted small" id="bodyPhotoCount">0 张</span>
+        </div>
+        <div class="muted small" id="bodyPhotoCycleText">每 7 天在同一光线下拍一张记录变化，自动关联当日体重（仅此私密抽屉可见）</div>
+        <div class="body-angle-row mt-10">
+          <div class="seg-tabs" id="bodyAngleTabs">
+            <button type="button" class="seg-btn active" data-angle="正面">正面</button>
+            <button type="button" class="seg-btn" data-angle="侧面">侧面</button>
+          </div>
+          <label class="btn-mini btn-mini-blue upload-label">
+            📷 拍本周状态照
+            <input type="file" id="inputBodyPhoto" accept="image/*" class="hidden" />
+          </label>
+        </div>
+        <div class="photo-strip" id="bodyPhotoStrip"></div>
       </div>
     </div>
   </div>
@@ -634,6 +677,6 @@
   <!-- Toast 轻提示 -->
   <div class="toast hidden" id="toast"></div>
 
-  <script src="./app.js?v=4.5"></script>
+  <script src="./app.js?v=4.6"></script>
 </body>
 </html>

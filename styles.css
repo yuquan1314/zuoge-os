@@ -53,12 +53,19 @@ html, body {
 
 .brand { display: flex; align-items: center; gap: 10px; }
 .brand-badge {
+  position: relative;
   width: 34px; height: 34px; border-radius: 11px;
   background: linear-gradient(135deg, var(--blue), var(--green));
   color: #04101d; font-weight: 800; font-size: 17px;
   display: grid; place-items: center;
   box-shadow: 0 4px 16px rgba(56, 189, 248, 0.28);
   cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: manipulation;
+}
+.badge-dot {
+  position: absolute; top: -2px; right: -2px;
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--amber); border: 1.5px solid var(--bg);
+  box-shadow: 0 0 6px rgba(245, 158, 11, 0.7);
 }
 .brand-title { font-size: 15.5px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
 .ver-tag { font-size: 10px; padding: 2px 7px; border-radius: 6px; border: 1px solid rgba(56, 189, 248, 0.25); background: rgba(56, 189, 248, 0.16); color: var(--blue); font-weight: 700; cursor: pointer; }
@@ -275,6 +282,14 @@ html, body {
   background: rgba(56, 189, 248, 0.06);
 }
 .exp-photo-btn:active { background: rgba(56, 189, 248, 0.14); }
+.exp-cal-field { display: flex; flex-direction: column; gap: 6px; }
+.cal-quick-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.cal-chip {
+  padding: 6px 4px; border-radius: 9px; border: 1px solid var(--border);
+  background: var(--surface-2); color: var(--muted); font-size: 11px; font-weight: 600;
+  cursor: pointer; white-space: nowrap;
+}
+.cal-chip:active, .cal-chip.active { border-color: var(--green); color: #a7f3d0; background: rgba(16, 185, 129, 0.16); }
 .month-summary { margin-bottom: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.22); font-size: 12.5px; line-height: 1.6; }
 
 .seg-tabs { display: inline-flex; background: #0a0f1c; padding: 3px; border-radius: 9px; border: 1px solid var(--border); gap: 2px; }
@@ -301,10 +316,35 @@ html, body {
 .cal-w { font-size: 9.5px; color: var(--muted); }
 
 .meal-sync-list { display: flex; flex-direction: column; gap: 6px; }
+.cal-summary-box {
+  padding: 9px 11px; border-radius: 11px; margin-bottom: 9px;
+  background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.22);
+}
+.cal-summary-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 12.5px; }
 .meal-row { display: flex; justify-content: space-between; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); font-size: 12.5px; }
+.meal-row-right { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex-shrink: 0; }
 .meal-row strong { white-space: nowrap; flex-shrink: 0; }
+.meal-kcal { font-size: 10.5px; color: #6ee7b7; white-space: nowrap; }
 .meal-row-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
 .meal-row-text { min-width: 0; word-break: break-word; }
+
+.plan-brief {
+  padding: 8px 10px; border-radius: 10px; margin-bottom: 6px;
+  background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.22);
+  font-size: 12px; line-height: 1.5; color: #cbd5e1;
+}
+.plan-drawer {
+  margin-bottom: 8px; padding: 9px 10px; border-radius: 10px;
+  background: rgba(0, 0, 0, 0.22); border: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 8px; font-size: 12px; line-height: 1.55;
+}
+.plan-stage { padding: 8px 9px; border-radius: 9px; background: var(--surface-2); border: 1px solid var(--border); }
+.plan-stage.active { border-color: rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.1); }
+.plan-stage-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px; }
+.remind-pill {
+  font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+  background: rgba(245, 158, 11, 0.18); color: #fcd34d; white-space: nowrap;
+}
 .photo-strip { display: flex; gap: 8px; overflow-x: auto; margin-top: 10px; padding-bottom: 2px; scrollbar-width: none; }
 .photo-strip::-webkit-scrollbar { display: none; }
 .photo-card { position: relative; flex-shrink: 0; width: 88px; height: 88px; border-radius: 12px; overflow: hidden; background: #0d1320; border: 1px solid var(--border); cursor: pointer; }
@@ -494,6 +534,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--blue); }
   border: none; background: rgba(0, 0, 0, 0.72); color: #fff; font-size: 11px;
   display: grid; place-items: center; cursor: pointer; z-index: 2;
 }
+.body-angle-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 
 /* 全屏大图灯箱 */
 .lightbox {
