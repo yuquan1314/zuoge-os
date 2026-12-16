@@ -32,6 +32,6 @@
 
 ## 三、待选长期路线图（按需推进）
 
-- [ ] 选配：在免费 Cloudflare Workers 搭一层个人专属反向代理中转，实现手机不开梯子也能 4G/5G 秒同步 `zuoge-os-data`。
+- [ ] 选配：在免费 Cloudflare Workers 搭一层个人专属反向代理中转，实现手机不开梯子也能 4G/5G 秒同步 `zuoge-os-data`（**避坑备忘**：`workers.dev` / `pages.dev` 在国内被阻断，落地时需绑定自定义域名，如 6–9 位纯数字 `.xyz` 约 ¥7–10/年，或托管免费二级域名；可顺手把前端挂 Cloudflare Pages 绑 `os.域名`、Worker 反代绑 `api.域名`，Worker 内严禁写死 Token，仅白名单转发 `yuquan1314/zuoge-os-data` + 校验 `Origin`）。
 - [ ] 选配：等每周 3 次爬坡稳住两周后，在「减脂」Tab 加入具体力量训练课表（推胸/下拉/核心分组勾选）。
 - [ ] 选配：数据按月自动拆分归档（`zuoge-os-data/archive/YYYY-MM.json`）。
