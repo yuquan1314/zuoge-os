@@ -901,7 +901,8 @@
       <div class="task-item ${p.done ? 'done' : ''}" data-pid="${esc(p.id)}">
         <div class="check-box">${p.done ? '✓' : ''}</div>
         <div class="task-text">${esc(p.title)}</div>
-        <button class="task-del" data-pdel="${esc(p.id)}">✕</button>
+        <button class="mini-icon" data-pedit="${esc(p.id)}" title="修改">✎</button>
+        <button class="task-del" data-pdel="${esc(p.id)}" title="删除">✕</button>
       </div>
     `).join('') || '<div class="muted small">暂无置顶备忘</div>';
   }
@@ -1513,6 +1514,15 @@
     });
 
     document.getElementById('pinnedList').addEventListener('click', (e) => {
+      const editId = e.target.dataset.pedit;
+      if (editId) {
+        const p = state.pinnedMemos.find((x) => x.id === editId);
+        if (p) {
+          const next = prompt('修改置顶备忘内容：', p.title);
+          if (next && next.trim()) { p.title = next.trim(); saveLocalState(); renderPinnedMemos(); }
+        }
+        return;
+      }
       const delId = e.target.dataset.pdel;
       if (delId) { state.pinnedMemos = state.pinnedMemos.filter((p) => p.id !== delId); saveLocalState(); renderPinnedMemos(); return; }
       const row = e.target.closest('.task-item');
@@ -1689,8 +1699,17 @@
     showToast(photoPath ? `💰📷 已记账并打卡：${label} -¥${amount.toFixed(2)}` : `💰 已记账：${label} -¥${amount.toFixed(2)}`);
   }
 
+  function syncTopbarHeight() {
+    const topbar = document.querySelector('.topbar');
+    if (topbar) {
+      document.documentElement.style.setProperty('--topbar-h', `${topbar.offsetHeight}px`);
+    }
+  }
+
   // ========== 启动 ==========
   function init() {
+    syncTopbarHeight();
+    window.addEventListener('resize', syncTopbarHeight);
     rolloverDayIfNeeded(false);
     bindEvents();
     renderAll();
