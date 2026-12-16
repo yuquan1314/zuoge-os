@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=4.4" />
+  <link rel="stylesheet" href="./styles.css?v=4.5" />
 </head>
 <body>
   <div class="bg-glow" aria-hidden="true"></div>
@@ -19,9 +19,9 @@
   <!-- 顶部栏 -->
   <header class="topbar">
     <div class="brand">
-      <div class="brand-badge">Z</div>
+      <div class="brand-badge" id="brandBadge">Z</div>
       <div>
-        <div class="brand-title">佐哥 OS <button type="button" class="ver-tag" id="appVersion" title="点此强制检查并更新前端版本">V4.4</button></div>
+        <div class="brand-title">佐哥 OS <button type="button" class="ver-tag" id="appVersion" title="点此强制检查并更新前端版本">V4.5</button></div>
         <div class="brand-sub" id="headerDate">加载中...</div>
       </div>
     </div>
@@ -567,6 +567,61 @@
           <button type="submit" class="btn-primary">保存并同步</button>
         </div>
       </form>
+      <div class="settings-extra">
+        <button type="button" class="link-btn muted-link" id="btnOpenPrivateHabits">🔒 个人习惯面板（也可双击左上角 Z）</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 抽屉：私密个人习惯（双击左上角 Z 呼出，切后台自动收起） -->
+  <div class="sheet-backdrop hidden" id="sheetPrivateHabits">
+    <div class="sheet-box">
+      <div class="sheet-handle"></div>
+      <div class="card-head">
+        <span class="card-title">🔒 个人习惯</span>
+        <button class="icon-btn" data-close="sheetPrivateHabits">✕</button>
+      </div>
+      <div class="muted small" style="margin-bottom:12px;">仅此抽屉可见 · 切出页面自动收起</div>
+
+      <!-- 模块 1：节律额度 -->
+      <div class="habit-panel">
+        <div class="card-head" style="margin-bottom:8px;">
+          <span class="card-title">⚡ 节律额度 <span class="badge-count" id="rhythmWeekBadge">0 / 2</span></span>
+          <button type="button" class="link-btn" id="btnEditRhythmLimit">⚙️ 调额度</button>
+        </div>
+        <div class="habit-stats-row">
+          <span class="habit-status" id="rhythmStatusText">节律平稳</span>
+          <span class="muted small" id="rhythmSinceText">距上次：尚未记录</span>
+        </div>
+        <button type="button" class="btn-primary btn-full mt-10" id="btnLogRhythm">+ 记录一次</button>
+        <div class="habit-log-list mt-10" id="rhythmLogList"></div>
+      </div>
+
+      <!-- 模块 2：手部养护 -->
+      <div class="habit-panel mt-10">
+        <div class="card-head" style="margin-bottom:8px;">
+          <span class="card-title">✨ 手部养护</span>
+          <span class="muted small">最高 <strong id="handBestDays">0</strong> 天</span>
+        </div>
+        <div class="habit-hero-row">
+          <div>
+            <div class="habit-big-num">第 <span id="handStreakDays">1</span> 天</div>
+            <div class="muted small" id="handStartMeta">起始：--</div>
+          </div>
+          <button type="button" class="redline-btn hand-check-btn" id="btnHandDailyCheck">
+            <span id="handCheckIcon">⬜</span><span>今日已养护/修边</span>
+          </button>
+        </div>
+        <div class="muted small mt-10" id="handPhotoCycleText">建议先拍 1 张初始照，之后每 14 天对比一次</div>
+        <div class="habit-btn-row mt-10">
+          <label class="btn-mini btn-mini-green habit-action-btn upload-label">
+            📷 拍对比照
+            <input type="file" id="inputHandPhoto" accept="image/*" class="hidden" />
+          </label>
+          <button type="button" class="btn-ghost habit-action-btn" id="btnResetHandCare">↺ 重新计数</button>
+        </div>
+        <div class="photo-strip" id="handPhotoStrip"></div>
+      </div>
     </div>
   </div>
 
@@ -579,6 +634,6 @@
   <!-- Toast 轻提示 -->
   <div class="toast hidden" id="toast"></div>
 
-  <script src="./app.js?v=4.4"></script>
+  <script src="./app.js?v=4.5"></script>
 </body>
 </html>

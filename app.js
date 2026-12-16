@@ -67,6 +67,10 @@
       ]
     },
     pinnedMemos: [{ id: 'pm-demo', title: '置顶长期备忘示例：重要提醒永远钉在顶部不被刷下去', done: false, createdAt: todayStr() }],
+    personalHabits: {
+      rhythm: { weeklyLimit: 2, logs: [] },
+      handCare: { startDate: todayStr(), bestDays: 1, lastCheckDate: '', resetCount: 0, photos: [] }
+    },
     inbox: [
       { id: 'ai-demo', role: 'ai', author: 'AI 管家', time: `${todayStr()} 09:00`, tag: 'AI回复', archived: false, text: '欢迎使用 V4 气泡对话流！底部支持 5000 字语音碎碎念和 📷 拍照打卡。' }
     ]
@@ -113,6 +117,20 @@
   function toMinutes(hhmm) {
     const [h, m] = (hhmm || '00:00').split(':').map(Number);
     return h * 60 + m;
+  }
+
+  function diffDays(laterStr, earlierStr) {
+    if (!laterStr || !earlierStr) return 0;
+    const a = new Date(laterStr + 'T00:00:00');
+    const b = new Date(earlierStr + 'T00:00:00');
+    return Math.round((a - b) / 86400000);
+  }
+
+  function weekMondayStr() {
+    const d = new Date();
+    const day = d.getDay() || 7; // 周一=1 ... 周日=7
+    d.setDate(d.getDate() - (day - 1));
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
 
   function encodeBase64UTF8(str) {
@@ -241,6 +259,22 @@
     s.fitness.measurements = s.fitness.measurements || [];
     s.fitness.mealPhotos = s.fitness.mealPhotos || [];
     s.pinnedMemos = s.pinnedMemos || [];
+    s.personalHabits = s.personalHabits || {};
+    s.personalHabits.rhythm = {
+      weeklyLimit: 2,
+      logs: [],
+      ...(s.personalHabits.rhythm || {})
+    };
+    s.personalHabits.rhythm.logs = s.personalHabits.rhythm.logs || [];
+    s.personalHabits.handCare = {
+      startDate: todayStr(),
+      bestDays: 0,
+      lastCheckDate: '',
+      resetCount: 0,
+      photos: [],
+      ...(s.personalHabits.handCare || {})
+    };
+    s.personalHabits.handCare.photos = s.personalHabits.handCare.photos || [];
     s.inbox = (s.inbox || []).map((i) => ({ archived: false, role: 'user', ...i }));
     return s;
   }
@@ -385,6 +419,27 @@
     merged.fitness.mealPhotos = dedup(remote.fitness?.mealPhotos, local.fitness?.mealPhotos, (p) => p.id);
 
     merged.pinnedMemos = dedup(remote.pinnedMemos, local.pinnedMemos, (p) => p.id);
+    merged.personalHabits.rhythm.logs = dedup(
+      remote.personalHabits?.rhythm?.logs,
+      local.personalHabits?.rhythm?.logs,
+      (x) => x.id
+    ).sort((a, b) => `${a.date} ${a.time || ''}`.localeCompare(`${b.date} ${b.time || ''}`));
+    if (local.personalHabits?.rhythm?.weeklyLimit) {
+      merged.personalHabits.rhythm.weeklyLimit = local.personalHabits.rhythm.weeklyLimit;
+    }
+    merged.personalHabits.handCare = {
+      ...merged.personalHabits.handCare,
+      ...(local.personalHabits?.handCare || {}),
+      bestDays: Math.max(
+        Number(remote.personalHabits?.handCare?.bestDays || 0),
+        Number(local.personalHabits?.handCare?.bestDays || 0)
+      ),
+      photos: dedup(
+        remote.personalHabits?.handCare?.photos,
+        local.personalHabits?.handCare?.photos,
+        (x) => x.id
+      )
+    };
     merged.inbox = dedupMono(remote.inbox, local.inbox, (i) => i.id);
     merged.tasks = dedupMono(remote.tasks, local.tasks, (t) => t.id);
     if ((local.streak?.currentDays || 0) >= (remote.streak?.currentDays || 0)) merged.streak = local.streak;
@@ -465,7 +520,7 @@
 
     const today = todayStr();
     const todaySpent = (state.finance?.expenses || [])
-      .filter((e) => e.date === today && e.cat !== '代付/垫付')
+      .filter((e) => e.date === today && e.cat === '餐饮')
       .reduce((s, e) => s + Number(e.amount || 0), 0);
     const budgetOk = todaySpent <= Number(state.finance?.dailyLimit || 33);
 
@@ -602,7 +657,7 @@
     const expenses = fin.expenses || [];
     const incomes = fin.incomes || [];
     const weekSpent = expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
-    const todaySpent = expenses.filter((e) => e.date === today && e.cat !== '代付/垫付').reduce((s, e) => s + Number(e.amount || 0), 0);
+    const todaySpent = expenses.filter((e) => e.date === today && e.cat === '餐饮').reduce((s, e) => s + Number(e.amount || 0), 0);
     const weekRemain = Number(fin.weeklyBudget || 0) - weekSpent;
     const dailyLimit = Number(fin.dailyLimit || 33);
     const todayRemain = dailyLimit - todaySpent;
@@ -942,6 +997,86 @@
     hydratePrivatePhotos(container);
   }
 
+  function renderPrivateHabits() {
+    const ph = state.personalHabits;
+    const rhythm = ph.rhythm;
+    const hand = ph.handCare;
+    const today = todayStr();
+    const mon = weekMondayStr();
+
+    // 1. 节律额度
+    const limit = Math.max(1, Number(rhythm.weeklyLimit || 2));
+    const logs = (rhythm.logs || []).slice().sort((a, b) => `${a.date} ${a.time || ''}`.localeCompare(`${b.date} ${b.time || ''}`));
+    const weekCnt = logs.filter((x) => x.date >= mon).length;
+    document.getElementById('rhythmWeekBadge').textContent = `${weekCnt} / ${limit}`;
+
+    const statusEl = document.getElementById('rhythmStatusText');
+    if (weekCnt <= limit) {
+      statusEl.textContent = weekCnt === 0 ? '本周尚未使用 · 节律平稳' : '节律平稳 · 保持好睡眠';
+      statusEl.classList.remove('warn');
+    } else {
+      statusEl.textContent = '已超本周建议上限 · 注意保住明天精力';
+      statusEl.classList.add('warn');
+    }
+
+    const lastLog = logs.length ? logs[logs.length - 1] : null;
+    if (!lastLog) {
+      document.getElementById('rhythmSinceText').textContent = '距上次：尚未记录';
+    } else {
+      const gap = diffDays(today, lastLog.date);
+      document.getElementById('rhythmSinceText').textContent = gap <= 0 ? `上次：今天 ${lastLog.time || ''}` : `距上次：${gap} 天前`;
+    }
+
+    const recentLogs = logs.slice(-6).reverse();
+    document.getElementById('rhythmLogList').innerHTML = recentLogs.map((rec) => {
+      const idx = logs.findIndex((x) => x.id === rec.id);
+      const prev = idx > 0 ? logs[idx - 1] : null;
+      const gapText = prev ? `间隔 ${Math.max(0, diffDays(rec.date, prev.date))} 天` : '首次记录';
+      return `
+        <div class="habit-log-row">
+          <span>${esc(rec.date.slice(5))} ${esc(rec.time || '')} · ${gapText}</span>
+          <button type="button" class="task-del" data-rdel="${esc(rec.id)}" title="撤销">✕</button>
+        </div>
+      `;
+    }).join('') || '<div class="muted small">暂无记录，按健康节奏稳步来就行</div>';
+
+    // 2. 手部养护
+    const startDate = hand.startDate || today;
+    const streak = Math.max(1, diffDays(today, startDate) + 1);
+    const best = Math.max(Number(hand.bestDays || 0), streak);
+    document.getElementById('handStreakDays').textContent = streak;
+    document.getElementById('handBestDays').textContent = best;
+    document.getElementById('handStartMeta').textContent = `起算：${startDate}${hand.resetCount ? ` · 重启 ${hand.resetCount} 次` : ''}`;
+
+    const checkedToday = hand.lastCheckDate === logicalTodayStr();
+    const checkBtn = document.getElementById('btnHandDailyCheck');
+    checkBtn.classList.toggle('done', checkedToday);
+    document.getElementById('handCheckIcon').textContent = checkedToday ? '✅' : '⬜';
+
+    const photos = (hand.photos || []).slice().reverse();
+    const cycleEl = document.getElementById('handPhotoCycleText');
+    if (!photos.length) {
+      cycleEl.textContent = '建议先拍 1 张初始基准照，之后每 14 天拍一张看甲床恢复对比';
+    } else {
+      const lastPhotoDate = photos[0].date;
+      const passed = Math.max(0, diffDays(today, lastPhotoDate));
+      const left = Math.max(0, 14 - passed);
+      cycleEl.textContent = left === 0
+        ? `📸 距上次对比照已满 ${passed} 天，今天正好可以拍一张新对比照！`
+        : `上次对比照：${lastPhotoDate}（距下次 14 天对比还剩 ${left} 天）`;
+    }
+
+    const strip = document.getElementById('handPhotoStrip');
+    strip.innerHTML = photos.map((p) => `
+      <div class="photo-card" data-viewphoto="${esc(p.photoPath)}" data-viewcap="${esc(`${p.date} ${p.time || ''} · 手部养护第 ${p.dayNum || '?'} 天`)}">
+        <button type="button" class="photo-del-btn" data-hphotodel="${esc(p.id)}" title="删除照片">✕</button>
+        <img data-photo-path="${esc(p.photoPath)}" alt="手部养护记录" />
+        <div class="photo-cap">${esc(p.date.slice(5))} · D${p.dayNum || '?'}</div>
+      </div>
+    `).join('');
+    hydratePrivatePhotos(strip);
+  }
+
   function renderAll() {
     renderHeader();
     renderNowCard();
@@ -953,6 +1088,9 @@
     renderWallet();
     renderFitness();
     renderInbox();
+    if (!document.getElementById('sheetPrivateHabits')?.classList.contains('hidden')) {
+      renderPrivateHabits();
+    }
   }
 
   // ========== 事件绑定 ==========
@@ -1682,6 +1820,115 @@
       const nextUrl = new URL(window.location.href);
       nextUrl.searchParams.set('_v', String(Date.now()));
       window.location.replace(nextUrl.toString());
+    });
+
+    // 私密个人习惯抽屉：双击左上角 Z 徽章呼出 + 备用入口 + 切后台自动收起
+    const openPrivateHabits = () => {
+      closeSheet('settingsModal');
+      renderPrivateHabits();
+      openSheet('sheetPrivateHabits');
+    };
+    let lastBadgeTap = 0;
+    document.getElementById('brandBadge')?.addEventListener('click', () => {
+      const now = Date.now();
+      if (now - lastBadgeTap <= 380) {
+        lastBadgeTap = 0;
+        openPrivateHabits();
+      } else {
+        lastBadgeTap = now;
+      }
+    });
+    document.getElementById('btnOpenPrivateHabits')?.addEventListener('click', openPrivateHabits);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) closeSheet('sheetPrivateHabits');
+    });
+
+    document.getElementById('btnEditRhythmLimit')?.addEventListener('click', () => {
+      const cur = Number(state.personalHabits.rhythm.weeklyLimit || 2);
+      const raw = prompt('设置每周建议节律额度（次）：', String(cur));
+      if (raw === null) return;
+      const val = parseInt(raw, 10);
+      if (Number.isNaN(val) || val < 1 || val > 14) { showToast('请输入 1～14 的整数'); return; }
+      state.personalHabits.rhythm.weeklyLimit = val;
+      saveLocalState();
+      renderPrivateHabits();
+      showToast(`✅ 每周建议额度已设为 ${val} 次`);
+    });
+
+    document.getElementById('btnLogRhythm')?.addEventListener('click', () => {
+      state.personalHabits.rhythm.logs.push({
+        id: `rh-${Date.now()}`,
+        date: todayStr(),
+        time: nowTimeStr()
+      });
+      saveLocalState();
+      renderPrivateHabits();
+      showToast('✅ 已记录，早点休息保住明天状态');
+    });
+
+    document.getElementById('rhythmLogList')?.addEventListener('click', (e) => {
+      const id = e.target.dataset.rdel;
+      if (!id) return;
+      state.personalHabits.rhythm.logs = state.personalHabits.rhythm.logs.filter((x) => x.id !== id);
+      saveLocalState();
+      renderPrivateHabits();
+      showToast('已撤销该条记录');
+    });
+
+    document.getElementById('btnHandDailyCheck')?.addEventListener('click', () => {
+      const lToday = logicalTodayStr();
+      const hand = state.personalHabits.handCare;
+      hand.lastCheckDate = hand.lastCheckDate === lToday ? '' : lToday;
+      saveLocalState();
+      renderPrivateHabits();
+      if (hand.lastCheckDate === lToday) showToast('✨ 今日手部养护已打卡');
+    });
+
+    document.getElementById('inputHandPhoto')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      try {
+        showToast('📷 正在私密上传对比照...');
+        const { base64, dataUrl, kb } = await compressImageFile(file);
+        const photoPath = await uploadPhotoToPrivateRepo(base64, dataUrl, 'hand');
+        const hand = state.personalHabits.handCare;
+        const dayNum = Math.max(1, diffDays(todayStr(), hand.startDate || todayStr()) + 1);
+        hand.photos.push({
+          id: `hp-${Date.now()}`,
+          date: todayStr(),
+          time: nowTimeStr(),
+          dayNum,
+          photoPath
+        });
+        saveLocalState();
+        renderPrivateHabits();
+        showToast(`✅ 对比照已存私有仓（${kb} KB，仅私密抽屉可见）`);
+      } catch (err) {
+        showToast(`⚠️ 上传失败：${err.message}`);
+      }
+    });
+
+    document.getElementById('handPhotoStrip')?.addEventListener('click', (e) => {
+      const delId = e.target.dataset.hphotodel;
+      if (!delId) return;
+      e.stopPropagation();
+      state.personalHabits.handCare.photos = state.personalHabits.handCare.photos.filter((p) => p.id !== delId);
+      saveLocalState();
+      renderPrivateHabits();
+      showToast('已移除该张对比照');
+    });
+
+    document.getElementById('btnResetHandCare')?.addEventListener('click', () => {
+      const hand = state.personalHabits.handCare;
+      const curStreak = Math.max(1, diffDays(todayStr(), hand.startDate || todayStr()) + 1);
+      if (!confirm('失手一次很正常，把起算日重置到今天重新出发？（不影响今日完成度与总连胜）')) return;
+      hand.bestDays = Math.max(Number(hand.bestDays || 0), curStreak);
+      hand.startDate = todayStr();
+      hand.resetCount = Number(hand.resetCount || 0) + 1;
+      saveLocalState();
+      renderPrivateHabits();
+      showToast('↺ 已重新起算，补涂护甲继续稳住');
     });
 
     document.getElementById('btnResetLocal').addEventListener('click', () => {

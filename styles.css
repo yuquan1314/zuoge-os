@@ -58,6 +58,7 @@ html, body {
   color: #04101d; font-weight: 800; font-size: 17px;
   display: grid; place-items: center;
   box-shadow: 0 4px 16px rgba(56, 189, 248, 0.28);
+  cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: manipulation;
 }
 .brand-title { font-size: 15.5px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
 .ver-tag { font-size: 10px; padding: 2px 7px; border-radius: 6px; border: 1px solid rgba(56, 189, 248, 0.25); background: rgba(56, 189, 248, 0.16); color: var(--blue); font-weight: 700; cursor: pointer; }
@@ -465,6 +466,34 @@ input:focus, select:focus, textarea:focus { border-color: var(--blue); }
 .settings-form { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
 .settings-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
 .modal-btns { display: flex; justify-content: space-between; gap: 10px; margin-top: 6px; }
+.settings-extra { margin-top: 14px; padding-top: 10px; border-top: 1px dashed var(--border); text-align: center; }
+
+/* 私密个人习惯抽屉 */
+.habit-panel {
+  padding: 13px 14px; border-radius: 15px;
+  background: var(--surface-2); border: 1px solid var(--border);
+}
+.habit-stats-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.habit-status {
+  font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+  background: rgba(16, 185, 129, 0.16); color: #6ee7b7;
+}
+.habit-status.warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+.habit-log-list { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
+.habit-log-row {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 6px 9px; border-radius: 9px; background: rgba(0, 0, 0, 0.2);
+}
+.habit-hero-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.habit-big-num { font-size: 22px; font-weight: 800; color: var(--text); }
+.hand-check-btn { padding: 8px 10px; font-size: 12px; flex-shrink: 0; }
+.habit-btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.habit-action-btn { justify-content: center; text-align: center; padding: 9px 10px; font-size: 12.5px; border-radius: 11px; }
+.photo-card .photo-del-btn {
+  position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; border-radius: 50%;
+  border: none; background: rgba(0, 0, 0, 0.72); color: #fff; font-size: 11px;
+  display: grid; place-items: center; cursor: pointer; z-index: 2;
+}
 
 /* 全屏大图灯箱 */
 .lightbox {
