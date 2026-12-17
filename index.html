@@ -8,11 +8,11 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="佐哥 OS" />
   <title>佐哥 OS · 个人生活控制台</title>
-  <link rel="manifest" href="./manifest.webmanifest?v=5.4" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=5.4" />
-  <link rel="apple-touch-icon" href="./icons/icon-192.png?v=5.4" />
+  <link rel="manifest" href="./manifest.webmanifest?v=5.5" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=5.5" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png?v=5.5" />
   <script>if(/;\s*wv\)|Android/i.test(navigator.userAgent))document.documentElement.classList.add('native-webview');</script>
-  <link rel="stylesheet" href="./styles.css?v=5.4" />
+  <link rel="stylesheet" href="./styles.css?v=5.5" />
 </head>
 <body>
   <!-- 顶部 Liquid Glass 工具栏（Functional Layer） -->
@@ -24,7 +24,7 @@
       <div class="brand-meta">
         <div class="brand-title">
           <span>佐哥 OS</span>
-          <button type="button" class="ver-tag mono" id="appVersion" title="点击检查并强制更新前端版本">V5.4</button>
+          <button type="button" class="ver-tag mono" id="appVersion" title="点击检查并强制更新前端版本">V5.5</button>
         </div>
         <div class="brand-sub mono" id="headerDate">加载中</div>
       </div>
@@ -586,11 +586,14 @@
       </div>
       <div class="workout-types" id="workoutTypes">
         <button type="button" class="wtype-chip active" data-type="健身房爬坡">健身房爬坡</button>
+        <button type="button" class="wtype-chip" data-type="乒乓球">乒乓球</button>
         <button type="button" class="wtype-chip" data-type="跳绳">跳绳</button>
         <button type="button" class="wtype-chip" data-type="上肢核心力量">上肢力量</button>
         <button type="button" class="wtype-chip" data-type="快走">快走</button>
+        <button type="button" class="wtype-chip" data-type="__custom__">自定义</button>
       </div>
       <form id="formAddWorkout" class="settings-form mt-12">
+        <label class="hidden" id="workoutCustomWrap">自定义运动名称<input type="text" id="workoutCustomName" placeholder="如：羽毛球 / 篮球 / 游泳 / 跑步" maxlength="20" /></label>
         <label>时长 (分钟)<input type="number" inputmode="numeric" min="5" max="240" id="workoutMins" value="40" required /></label>
         <label>参数 / 备注<input type="text" id="workoutNote" placeholder="坡12 速4.4" maxlength="50" /></label>
         <button type="submit" class="btn-primary btn-full mt-8">确认打卡</button>
@@ -763,6 +766,6 @@
     <button type="button" class="toast-undo-btn hidden" id="toastUndoBtn">撤销</button>
   </div>
 
-  <script src="./app.js?v=5.4"></script>
+  <script src="./app.js?v=5.5"></script>
 </body>
 </html>

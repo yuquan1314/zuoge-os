@@ -378,7 +378,10 @@ html, body {
   padding: 6px 14px calc(104px + var(--safe-bottom));
 }
 .main-container.chat-mode {
-  padding-bottom: calc(168px + var(--safe-bottom));
+  padding-bottom: calc(var(--composer-h, 58px) + 88px + var(--safe-bottom));
+}
+body.chat-typing .main-container.chat-mode {
+  padding-bottom: calc(var(--composer-h, 58px) + 24px + var(--safe-bottom));
 }
 
 .page-head {
@@ -1120,7 +1123,7 @@ html, body {
 }
 .climb-log-row strong { color: var(--label); }
 
-.workout-types { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.workout-types { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .wtype-chip {
   min-height: 44px;
   border-radius: var(--radius-md);
@@ -1224,6 +1227,15 @@ html, body {
   width: min(94vw, 540px);
   padding: 8px 10px;
   border-radius: 22px;
+  transition: bottom 180ms var(--ease-sheet);
+}
+body.chat-typing .chat-composer {
+  bottom: calc(8px + var(--safe-bottom));
+}
+body.chat-typing .bottom-nav {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 16px);
 }
 .pending-photo-bar {
   display: flex;

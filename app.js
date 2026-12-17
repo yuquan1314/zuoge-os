@@ -1003,7 +1003,7 @@
     const workouts = fit.workouts || [];
     const targetC = Number(fit.weeklyClimbTarget || 3);
     document.getElementById('climbStatus').textContent = `${workouts.length} / ${targetC}`;
-    const shortType = (t) => ({ '健身房爬坡': '爬坡', '上肢核心力量': '力量', '跳绳': '跳绳', '快走': '快走' }[t] || String(t || '运动').slice(0, 3));
+    const shortType = (t) => ({ '健身房爬坡': '爬坡', '乒乓球': '乒乓', '上肢核心力量': '力量', '跳绳': '跳绳', '快走': '快走' }[t] || String(t || '运动').slice(0, 3));
     const orbs = [];
     for (let i = 0; i < targetC; i++) {
       const done = i < workouts.length;
@@ -1413,6 +1413,7 @@
     });
     document.getElementById('chatComposer').classList.toggle('hidden', currentTab !== 'inbox');
     document.getElementById('mainContainer').classList.toggle('chat-mode', currentTab === 'inbox');
+    if (currentTab !== 'inbox') document.body.classList.remove('chat-typing');
     if (pushHash && window.location.hash !== `#${currentTab}`) {
       history.replaceState(null, '', `#${currentTab}`);
     }
@@ -2049,9 +2050,11 @@
 
     const workoutHints = {
       '健身房爬坡': '坡12 速4.4',
+      '乒乓球': '单打 / 练球节奏',
       '跳绳': '1500个 分组',
       '上肢核心力量': '推胸+下拉+平板',
-      '快走': '操场5公里'
+      '快走': '操场5公里',
+      '__custom__': '强度 / 备注'
     };
     document.getElementById('btnTogglePlan')?.addEventListener('click', (e) => {
       const hidden = document.getElementById('trainingPlanDrawer').classList.toggle('hidden');
@@ -2072,20 +2075,29 @@
       if (!btn) return;
       selectedWorkoutType = btn.dataset.type;
       document.querySelectorAll('.wtype-chip').forEach((b) => b.classList.toggle('active', b === btn));
+      const isCustom = selectedWorkoutType === '__custom__';
+      document.getElementById('workoutCustomWrap')?.classList.toggle('hidden', !isCustom);
+      if (isCustom) document.getElementById('workoutCustomName')?.focus();
       document.getElementById('workoutNote').placeholder = workoutHints[selectedWorkoutType] || '备注';
     });
 
     document.getElementById('formAddWorkout').addEventListener('submit', (e) => {
       e.preventDefault();
+      let finalType = selectedWorkoutType;
+      if (selectedWorkoutType === '__custom__') {
+        finalType = (document.getElementById('workoutCustomName')?.value || '').trim();
+        if (!finalType) { showToast('请输入自定义运动名称'); document.getElementById('workoutCustomName')?.focus(); return; }
+      }
       const mins = parseInt(document.getElementById('workoutMins').value, 10) || 40;
       const note = document.getElementById('workoutNote').value.trim();
-      state.fitness.workouts.push({ id: `w-${Date.now()}`, date: todayStr(), time: nowTimeStr(), type: selectedWorkoutType, mins, note });
+      state.fitness.workouts.push({ id: `w-${Date.now()}`, date: todayStr(), time: nowTimeStr(), type: finalType, mins, note });
       document.getElementById('workoutNote').value = '';
+      if (document.getElementById('workoutCustomName')) document.getElementById('workoutCustomName').value = '';
       closeSheet('sheetWorkout');
       saveLocalState();
       renderFitness();
       haptic(15);
-      showToast(`${selectedWorkoutType} ${mins}min 已打卡`);
+      showToast(`${finalType} ${mins}min 已打卡`);
     });
 
     document.getElementById('climbLog').addEventListener('click', (e) => {
@@ -2168,13 +2180,52 @@
       if (p) { p.done = !p.done; saveLocalState(); renderPinnedMemos(); }
     });
 
-    // 底部输入框自适应高度
+    // 底部输入框自适应高度 + 微信级防遮挡滚动（键盘弹出时隐藏底栏并把最后一条消息顶到输入框上方）
     const inboxInput = document.getElementById('inputInbox');
+    const chatComposer = document.getElementById('chatComposer');
+    let blurTimer = null;
+    const syncComposerSpace = (scrollToBottom = false) => {
+      if (chatComposer && !chatComposer.classList.contains('hidden')) {
+        const h = chatComposer.offsetHeight || 58;
+        document.documentElement.style.setProperty('--composer-h', `${h}px`);
+      }
+      if (scrollToBottom && currentTab === 'inbox') {
+        requestAnimationFrame(() => {
+          window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'auto' });
+        });
+      }
+    };
+    const enterChatTyping = () => {
+      clearTimeout(blurTimer);
+      if (currentTab !== 'inbox') return;
+      document.body.classList.add('chat-typing');
+      syncComposerSpace(true);
+      setTimeout(() => syncComposerSpace(true), 240);
+    };
+    const leaveChatTyping = () => {
+      clearTimeout(blurTimer);
+      blurTimer = setTimeout(() => {
+        if (document.activeElement !== inboxInput && document.activeElement?.id !== 'inboxTag') {
+          document.body.classList.remove('chat-typing');
+          syncComposerSpace(false);
+        }
+      }, 160);
+    };
+    inboxInput.addEventListener('focus', enterChatTyping);
+    inboxInput.addEventListener('blur', leaveChatTyping);
+    document.getElementById('inboxTag')?.addEventListener('focus', enterChatTyping);
+    document.getElementById('inboxTag')?.addEventListener('blur', leaveChatTyping);
+    window.visualViewport?.addEventListener('resize', () => {
+      if (currentTab === 'inbox' && document.body.classList.contains('chat-typing')) {
+        syncComposerSpace(true);
+      }
+    });
     inboxInput.addEventListener('input', () => {
       inboxInput.style.height = '38px';
       const h = Math.min(110, inboxInput.scrollHeight);
       inboxInput.style.height = `${h}px`;
       inboxInput.style.overflowY = inboxInput.scrollHeight > 110 ? 'auto' : 'hidden';
+      syncComposerSpace(true);
     });
 
     // 聊天选图/拍照预览
@@ -2187,6 +2238,7 @@
         document.getElementById('pendingPhotoPreview').src = pendingChatPhoto.dataUrl;
         document.getElementById('pendingPhotoInfo').textContent = `照片已压至 ${pendingChatPhoto.kb} KB，点发送即私密上传`;
         document.getElementById('pendingPhotoBar').classList.remove('hidden');
+        syncComposerSpace(true);
       } catch (err) {
         showToast(`图片处理失败：${err.message}`);
       }
@@ -2195,6 +2247,7 @@
     document.getElementById('btnClearPendingPhoto').addEventListener('click', () => {
       pendingChatPhoto = null;
       document.getElementById('pendingPhotoBar').classList.add('hidden');
+      syncComposerSpace(false);
     });
 
     document.getElementById('formAddInbox').addEventListener('submit', async (e) => {
@@ -2226,7 +2279,8 @@
       document.getElementById('pendingPhotoBar').classList.add('hidden');
       saveLocalState();
       renderInbox();
-      setTimeout(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }), 50);
+      syncComposerSpace(true);
+      setTimeout(() => syncComposerSpace(true), 80);
     });
 
     document.getElementById('inboxFilterTabs').addEventListener('click', (e) => {
