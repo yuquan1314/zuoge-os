@@ -8,11 +8,11 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="佐哥 OS" />
   <title>佐哥 OS · 个人生活控制台</title>
-  <link rel="manifest" href="./manifest.webmanifest?v=5.6" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=5.6" />
-  <link rel="apple-touch-icon" href="./icons/icon-192.png?v=5.6" />
+  <link rel="manifest" href="./manifest.webmanifest?v=5.7" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=5.7" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png?v=5.7" />
   <script>if(/;\s*wv\)|Android/i.test(navigator.userAgent))document.documentElement.classList.add('native-webview');</script>
-  <link rel="stylesheet" href="./styles.css?v=5.6" />
+  <link rel="stylesheet" href="./styles.css?v=5.7" />
 </head>
 <body>
   <!-- 顶部 Liquid Glass 工具栏（Functional Layer） -->
@@ -24,7 +24,7 @@
       <div class="brand-meta">
         <div class="brand-title">
           <span>佐哥 OS</span>
-          <button type="button" class="ver-tag mono" id="appVersion" title="点击检查并强制更新前端版本">V5.6</button>
+          <button type="button" class="ver-tag mono" id="appVersion" title="点击检查并强制更新前端版本">V5.7</button>
         </div>
         <div class="brand-sub mono" id="headerDate">加载中</div>
       </div>
@@ -332,17 +332,15 @@
 
     <!-- ==================== TAB 4: 速记 ==================== -->
     <section class="tab-panel chat-panel" id="tab-inbox">
-      <div class="page-head">
-        <h1 class="page-large-title">速记</h1>
-        <div class="seg-tabs" id="inboxFilterTabs">
+      <h1 class="sr-only">速记</h1>
+
+      <!-- 常驻吸顶控制坞：待整理/已入日记随时切换 + 置顶备忘 -->
+      <div class="card pinned-bar-card glass">
+        <div class="seg-tabs seg-tabs-full" id="inboxFilterTabs">
           <button type="button" class="seg-btn active" data-filter="active">待整理 (<span id="inboxActiveCnt" class="mono">0</span>)</button>
           <button type="button" class="seg-btn" data-filter="archived">已入日记 (<span id="inboxArchivedCnt" class="mono">0</span>)</button>
         </div>
-      </div>
-
-      <!-- 吸顶置顶备忘栏 -->
-      <div class="card pinned-bar-card glass">
-        <div class="card-head clickable" id="btnTogglePinnedBar">
+        <div class="card-head clickable inbox-dock-pin" id="btnTogglePinnedBar">
           <span class="card-title">
             <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
             <span>置顶备忘</span>
@@ -354,7 +352,7 @@
           </div>
         </div>
         <div class="pinned-drawer hidden" id="pinnedDrawer">
-          <div class="grouped-list grouped-list-inset mt-12" id="pinnedList"></div>
+          <div class="grouped-list grouped-list-inset mt-8" id="pinnedList"></div>
         </div>
       </div>
 
@@ -766,6 +764,6 @@
     <button type="button" class="toast-undo-btn hidden" id="toastUndoBtn">撤销</button>
   </div>
 
-  <script src="./app.js?v=5.6"></script>
+  <script src="./app.js?v=5.7"></script>
 </body>
 </html>

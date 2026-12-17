@@ -2304,6 +2304,11 @@
       inboxFilter = btn.dataset.filter;
       document.querySelectorAll('#inboxFilterTabs .seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
       renderInbox();
+      if (inboxFilter === 'archived') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        setTimeout(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' }), 40);
+      }
     });
 
     document.getElementById('inboxList').addEventListener('click', (e) => {
