@@ -3,5 +3,10 @@ unslop-story/
 apple-design-skill-main/
 awesome-design-md-main/
 ui-ux-pro-max-skill-main/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+dist/
 .DS_Store
 Thumbs.db
