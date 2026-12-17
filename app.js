@@ -623,8 +623,18 @@
     return changed;
   }
 
+  function getTodayActiveTasks() {
+    const lToday = logicalTodayStr();
+    return (state.tasks || []).filter((t) => !t.archived && (!t.date || t.date <= lToday));
+  }
+
+  function getUpcomingTasks() {
+    const lToday = logicalTodayStr();
+    return (state.tasks || []).filter((t) => !t.archived && t.date && t.date > lToday);
+  }
+
   function calcTodayProgress() {
-    const activeTasks = (state.tasks || []).filter((t) => !t.archived);
+    const activeTasks = getTodayActiveTasks();
     const doneTasks = activeTasks.filter((t) => t.done).length;
     const rItems = state.redlines?.items || [];
     const doneRedlines = rItems.filter((r) => r.done).length;
@@ -766,12 +776,13 @@
   }
 
   function renderTasks() {
-    const list = (state.tasks || []).filter((t) => !t.archived);
+    const list = getTodayActiveTasks();
+    const upcoming = getUpcomingTasks();
     const done = list.filter((t) => t.done).length;
     document.getElementById('taskProgress').textContent = `${done}/${list.length}`;
     document.getElementById('taskBar').style.width = `${list.length ? Math.round((done / list.length) * 100) : 0}%`;
 
-    document.getElementById('taskList').innerHTML = list.map((t) => `
+    const rowsHtml = list.map((t) => `
       <div class="task-item ${t.done ? 'done' : ''}" data-id="${esc(t.id)}">
         <div class="check-box">${t.done ? ICO.check : ''}</div>
         <div class="task-text">${esc(t.title)}</div>
@@ -780,6 +791,10 @@
         <button type="button" class="row-icon-btn" data-del="${esc(t.id)}" title="删除" aria-label="删除">${ICO.x}</button>
       </div>
     `).join('') || '<div class="muted small empty-row">今日任务已清空，点右上角添加</div>';
+    const upcomingHint = upcoming.length
+      ? `<div class="muted small empty-row">已预排后续 ${upcoming.length} 项任务，凌晨 04:00 自动切入</div>`
+      : '';
+    document.getElementById('taskList').innerHTML = rowsHtml + upcomingHint;
     renderScoreCard();
   }
 
@@ -2599,7 +2614,13 @@
         p.setAttribute('aria-hidden', p.id === 'tab-today' ? 'false' : 'true');
       });
     }
-    setInterval(renderNowCard, 30000);
+    setInterval(() => {
+      if (rolloverDayIfNeeded(true)) {
+        renderTasks();
+        renderRedlines();
+      }
+      renderNowCard();
+    }, 30000);
     if ('serviceWorker' in navigator) {
       let swReloading = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
