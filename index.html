@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=5.1" />
+  <link rel="stylesheet" href="./styles.css?v=5.2" />
 </head>
 <body>
   <!-- 顶部 Liquid Glass 工具栏（Functional Layer） -->
@@ -23,7 +23,7 @@
       <div class="brand-meta">
         <div class="brand-title">
           <span>佐哥 OS</span>
-          <button type="button" class="ver-tag mono" id="appVersion" title="点击检查并强制更新前端版本">V5.1</button>
+          <button type="button" class="ver-tag mono" id="appVersion" title="点击检查并强制更新前端版本">V5.2</button>
         </div>
         <div class="brand-sub mono" id="headerDate">加载中</div>
       </div>
@@ -69,6 +69,13 @@
         </div>
         <h2 class="hero-title" id="nowTitle">加载今日时间轴</h2>
         <div class="hero-loc" id="nowLocation"></div>
+        <div class="slot-progress-wrap" id="slotProgressWrap">
+          <div class="slot-progress-meta mono">
+            <span id="slotRemainText">计算本时段剩余时间</span>
+            <span id="slotPctText">0%</span>
+          </div>
+          <div class="slot-progress-track"><div class="slot-progress-fill" id="slotProgressBar"></div></div>
+        </div>
         <div class="hero-rule" id="nowRule"></div>
         <div class="hero-footer">
           <span class="next-slot" id="nextSlotText">下一时段：--</span>
@@ -369,7 +376,7 @@
         <svg class="ic" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
         <input type="file" id="inputChatPhoto" accept="image/*" class="hidden" />
       </label>
-      <textarea id="inputInbox" rows="1" placeholder="记录想法或语音输入" maxlength="5000"></textarea>
+      <textarea id="inputInbox" rows="1" placeholder="记录想法或语音输入" aria-label="记录想法或语音输入" maxlength="5000"></textarea>
       <select id="inboxTag" class="composer-tag" aria-label="标签">
         <option value="给AI">给AI</option>
         <option value="想法">想法</option>
@@ -445,7 +452,7 @@
         <button type="button" class="icon-btn" data-close="sheetExpense" aria-label="关闭"><svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
       <form id="formAddExpense" class="settings-form">
-        <label>金额 (¥)<input type="number" step="0.01" min="0.01" id="expAmount" placeholder="13.50" required /></label>
+        <label>金额 (¥)<input type="number" inputmode="decimal" step="0.01" min="0.01" id="expAmount" placeholder="13.50" required /></label>
         <label>吃了什么 / 花哪了<input type="text" id="expLabel" placeholder="午饭：瘦肉、青菜、半份饭" maxlength="60" required /></label>
         <label>分类
           <select id="expCat">
@@ -487,7 +494,7 @@
         <button type="button" class="icon-btn" data-close="incomeModal" aria-label="关闭"><svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
       <form id="formAddIncome" class="settings-form">
-        <label>入账金额 (¥)<input type="number" step="0.01" min="0.01" id="incAmount" placeholder="20.00" required /></label>
+        <label>入账金额 (¥)<input type="number" inputmode="decimal" step="0.01" min="0.01" id="incAmount" placeholder="20.00" required /></label>
         <label>来源说明<input type="text" id="incLabel" placeholder="转回 / 生活费 / 副业收入" maxlength="40" required /></label>
         <label>入账去向
           <select id="incTarget">
@@ -509,11 +516,11 @@
         <button type="button" class="icon-btn" data-close="sheetBudget" aria-label="关闭"><svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
       <form id="formBudgetCfg" class="settings-form">
-        <label>每日餐费红线 (¥)<input type="number" step="1" min="10" id="cfgDailyLimit" required /></label>
-        <label>本周总预算 (¥)<input type="number" step="0.01" min="0" id="cfgWeekBudget" required /></label>
-        <label>每周默认生活费 (¥)<input type="number" step="1" min="0" id="cfgWeekIncome" required /></label>
-        <label>每周运动打卡目标 (次)<input type="number" step="1" min="1" max="14" id="cfgClimbTarget" required /></label>
-        <label>每日减脂参考热量 (kcal)<input type="number" step="50" min="1000" max="4000" id="cfgDailyKcal" required /></label>
+        <label>每日餐费红线 (¥)<input type="number" inputmode="numeric" step="1" min="10" id="cfgDailyLimit" required /></label>
+        <label>本周总预算 (¥)<input type="number" inputmode="decimal" step="0.01" min="0" id="cfgWeekBudget" required /></label>
+        <label>每周默认生活费 (¥)<input type="number" inputmode="numeric" step="1" min="0" id="cfgWeekIncome" required /></label>
+        <label>每周运动打卡目标 (次)<input type="number" inputmode="numeric" step="1" min="1" max="14" id="cfgClimbTarget" required /></label>
+        <label>每日减脂参考热量 (kcal)<input type="number" inputmode="numeric" step="50" min="1000" max="4000" id="cfgDailyKcal" required /></label>
         <button type="submit" class="btn-primary btn-full mt-8">保存设置</button>
       </form>
     </div>
@@ -529,7 +536,7 @@
       </div>
       <form id="formAddWish" class="settings-form">
         <label>心愿名称<input type="text" id="wishName" placeholder="装备 / 物件名称" maxlength="30" required /></label>
-        <label>目标价格 (¥)<input type="number" step="1" min="1" id="wishPrice" placeholder="60" required /></label>
+        <label>目标价格 (¥)<input type="number" inputmode="decimal" step="1" min="1" id="wishPrice" placeholder="60" required /></label>
         <label>备注（可选）<input type="text" id="wishNote" placeholder="购买理由或时机" maxlength="60" /></label>
         <button type="submit" class="btn-primary btn-full mt-8">加入心愿池</button>
       </form>
@@ -546,7 +553,7 @@
       </div>
       <form id="formAddSub" class="settings-form">
         <label>订阅名称<input type="text" id="subName" placeholder="工具会员 / 网络服务" maxlength="30" required /></label>
-        <label>每月费用 (¥)<input type="number" step="0.1" min="0" id="subCost" placeholder="15" required /></label>
+        <label>每月费用 (¥)<input type="number" inputmode="decimal" step="0.1" min="0" id="subCost" placeholder="15" required /></label>
         <label>备注<input type="text" id="subNote" placeholder="用途或到期提醒" maxlength="60" /></label>
         <button type="submit" class="btn-primary btn-full mt-8">添加订阅</button>
       </form>
@@ -562,7 +569,7 @@
         <button type="button" class="icon-btn" data-close="sheetWeight" aria-label="关闭"><svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
       <form id="formAddWeight" class="settings-form">
-        <label>空腹体重 (kg)<input type="number" step="0.1" min="40" max="150" id="inputWeight" placeholder="79.5" required /></label>
+        <label>空腹体重 (kg)<input type="number" inputmode="decimal" step="0.1" min="40" max="150" id="inputWeight" placeholder="79.5" required /></label>
         <button type="submit" class="btn-primary btn-full mt-8">保存并更新曲线</button>
       </form>
     </div>
@@ -583,7 +590,7 @@
         <button type="button" class="wtype-chip" data-type="快走">快走</button>
       </div>
       <form id="formAddWorkout" class="settings-form mt-12">
-        <label>时长 (分钟)<input type="number" min="5" max="240" id="workoutMins" value="40" required /></label>
+        <label>时长 (分钟)<input type="number" inputmode="numeric" min="5" max="240" id="workoutMins" value="40" required /></label>
         <label>参数 / 备注<input type="text" id="workoutNote" placeholder="坡12 速4.4" maxlength="50" /></label>
         <button type="submit" class="btn-primary btn-full mt-8">确认打卡</button>
       </form>
@@ -600,15 +607,15 @@
       </div>
       <form id="formAddMeasure" class="settings-form">
         <div class="measure-grid">
-          <label>净胸围 (cm)<input type="number" step="0.5" id="mChest" placeholder="cm" /></label>
-          <label>净腹围 (cm)<input type="number" step="0.5" id="mBelly" placeholder="肚脐一圈" /></label>
-          <label>肩宽 (cm)<input type="number" step="0.5" id="mShoulder" placeholder="cm" /></label>
-          <label>理想衣长 (cm)<input type="number" step="0.5" id="mTopLen" placeholder="65-69" /></label>
-          <label>裤腰围 (cm)<input type="number" step="0.5" id="mWaist" placeholder="系裤带处" /></label>
-          <label>净臀围 (cm)<input type="number" step="0.5" id="mHip" placeholder="最宽处" /></label>
-          <label>净大腿围 (cm)<input type="number" step="0.5" id="mThigh" placeholder="最粗处" /></label>
-          <label>理想裤长 (cm)<input type="number" step="0.5" id="mPantsLen" placeholder="94-99" /></label>
-          <label>净脚长 (mm)<input type="number" step="1" id="mFoot" placeholder="255" /></label>
+          <label>净胸围 (cm)<input type="number" inputmode="decimal" step="0.5" id="mChest" placeholder="cm" /></label>
+          <label>净腹围 (cm)<input type="number" inputmode="decimal" step="0.5" id="mBelly" placeholder="肚脐一圈" /></label>
+          <label>肩宽 (cm)<input type="number" inputmode="decimal" step="0.5" id="mShoulder" placeholder="cm" /></label>
+          <label>理想衣长 (cm)<input type="number" inputmode="decimal" step="0.5" id="mTopLen" placeholder="65-69" /></label>
+          <label>裤腰围 (cm)<input type="number" inputmode="decimal" step="0.5" id="mWaist" placeholder="系裤带处" /></label>
+          <label>净臀围 (cm)<input type="number" inputmode="decimal" step="0.5" id="mHip" placeholder="最宽处" /></label>
+          <label>净大腿围 (cm)<input type="number" inputmode="decimal" step="0.5" id="mThigh" placeholder="最粗处" /></label>
+          <label>理想裤长 (cm)<input type="number" inputmode="decimal" step="0.5" id="mPantsLen" placeholder="94-99" /></label>
+          <label>净脚长 (mm)<input type="number" inputmode="numeric" step="1" id="mFoot" placeholder="255" /></label>
         </div>
         <button type="submit" class="btn-primary btn-full mt-8">保存并同步</button>
       </form>
@@ -639,6 +646,14 @@
       <div class="card-head">
         <span class="card-title">连接 GitHub 私有数据仓</span>
         <button type="button" class="icon-btn" data-close="settingsModal" aria-label="关闭"><svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <div class="theme-switch-row">
+        <span class="muted small">界面外观</span>
+        <div class="seg-tabs" id="themeModeTabs" role="group" aria-label="界面外观切换">
+          <button type="button" class="seg-btn active" data-theme-mode="dark">深色</button>
+          <button type="button" class="seg-btn" data-theme-mode="light">浅色</button>
+          <button type="button" class="seg-btn" data-theme-mode="auto">跟随系统</button>
+        </div>
       </div>
       <p class="muted small">Token 仅保存在当前浏览器本地，不上传至任何第三方服务器。</p>
       <form id="formSettings" class="settings-form">
@@ -741,9 +756,12 @@
     <div class="lightbox-cap mono" id="lightboxCap"></div>
   </div>
 
-  <!-- Toast 轻提示 -->
-  <div class="toast glass hidden" id="toast"></div>
+  <!-- Toast 轻提示（支持 5 秒内一键撤销） -->
+  <div class="toast glass hidden" id="toast" role="status" aria-live="polite">
+    <span id="toastText"></span>
+    <button type="button" class="toast-undo-btn hidden" id="toastUndoBtn">撤销</button>
+  </div>
 
-  <script src="./app.js?v=5.1"></script>
+  <script src="./app.js?v=5.2"></script>
 </body>
 </html>

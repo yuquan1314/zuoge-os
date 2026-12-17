@@ -5,6 +5,7 @@
   const DATA_KEY = 'zuoge_os_data_v1';
   const SHA_KEY = 'zuoge_os_sha_v1';
   const DIRTY_KEY = 'zuoge_os_dirty_v1';
+  const THEME_KEY = 'zuoge_os_theme_v1';
 
   // 统一 1.5px 描边线性 SVG 图标集（零外部 CDN，零 Emoji）
   const ICO = {
@@ -110,7 +111,7 @@
       bodyCheck: { photos: [] }
     },
     inbox: [
-      { id: 'ai-demo', role: 'ai', author: 'AI 管家', time: `${todayStr()} 09:00`, tag: 'AI回复', archived: false, text: '已进入 V5.1 Apple 对话流，底部支持长文本记录与拍照上传。' }
+      { id: 'ai-demo', role: 'ai', author: 'AI 管家', time: `${todayStr()} 09:00`, tag: 'AI回复', archived: false, text: '已进入 V5.2 对话流，支持下拉关闭抽屉、删错 5 秒撤销、体重曲线点选与深浅双主题。' }
     ]
   };
 
@@ -127,6 +128,10 @@
   let selectedWorkoutType = '健身房爬坡';
   let selectedBodyAngle = '正面';
   let debtExpanded = false;
+  let themeMode = localStorage.getItem(THEME_KEY) || 'dark';
+  let pendingUndoFn = null;
+  let selectedWeightIdx = null;
+  const tabScrollPos = { today: 0, wallet: 0, fitness: 0, inbox: 0 };
 
   // 私有照片 Blob 内存缓存（path -> objectURL）与待发送照片暂存
   const photoBlobCache = new Map();
@@ -362,16 +367,67 @@
     }
   }
 
-  function showToast(msg) {
-    const el = document.getElementById('toast');
-    el.textContent = msg;
-    el.classList.remove('hidden');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+  function haptic(ms = 10) {
+    try {
+      if (navigator.vibrate) navigator.vibrate(ms);
+    } catch {
+      // 静默忽略不支持震动的设备
+    }
   }
 
-  function openSheet(id) { document.getElementById(id)?.classList.remove('hidden'); }
-  function closeSheet(id) { document.getElementById(id)?.classList.add('hidden'); }
+  function resolveTheme(mode) {
+    if (mode === 'light' || mode === 'dark') return mode;
+    return window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  }
+
+  function applyTheme(mode, persist = true) {
+    themeMode = ['dark', 'light', 'auto'].includes(mode) ? mode : 'dark';
+    if (persist) localStorage.setItem(THEME_KEY, themeMode);
+    const resolved = resolveTheme(themeMode);
+    document.documentElement.setAttribute('data-theme', resolved);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', resolved === 'light' ? '#f2f2f7' : '#000000');
+    document.querySelectorAll('#themeModeTabs .seg-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.themeMode === themeMode);
+    });
+  }
+
+  function showToast(msg, undoFn = null) {
+    const el = document.getElementById('toast');
+    const txt = document.getElementById('toastText');
+    const undoBtn = document.getElementById('toastUndoBtn');
+    if (txt) txt.textContent = msg;
+    else el.textContent = msg;
+    pendingUndoFn = typeof undoFn === 'function' ? undoFn : null;
+    if (undoBtn) undoBtn.classList.toggle('hidden', !pendingUndoFn);
+    el.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      el.classList.add('hidden');
+      pendingUndoFn = null;
+    }, pendingUndoFn ? 5000 : 2400);
+  }
+
+  function openSheet(id) {
+    const backdrop = document.getElementById(id);
+    if (!backdrop) return;
+    const box = backdrop.querySelector('.sheet-box');
+    if (box) {
+      box.style.transform = '';
+      box.classList.remove('dragging');
+    }
+    backdrop.classList.remove('hidden');
+  }
+  function closeSheet(id) {
+    const backdrop = document.getElementById(id);
+    if (!backdrop) return;
+    backdrop.classList.add('hidden');
+    const box = backdrop.querySelector('.sheet-box');
+    if (box) {
+      box.style.transform = '';
+      box.classList.remove('dragging');
+    }
+  }
 
   function updateSyncUI(status, text) {
     const pill = document.getElementById('btnSync');
@@ -628,6 +684,30 @@
     document.getElementById('nowTitle').textContent = slot.title;
     document.getElementById('nowLocation').textContent = slot.location || '';
     document.getElementById('nowRule').textContent = slot.rule || '';
+
+    const progressWrap = document.getElementById('slotProgressWrap');
+    if (progressWrap) {
+      if (isGap) {
+        progressWrap.classList.add('hidden');
+      } else {
+        const nowMin = toMinutes(nowTimeStr());
+        const sMin = toMinutes(slot.start);
+        const eMin = toMinutes(slot.end);
+        const total = eMin >= sMin ? Math.max(1, eMin - sMin) : Math.max(1, 1440 - sMin + eMin);
+        const elapsed = eMin >= sMin
+          ? Math.max(0, Math.min(total, nowMin - sMin))
+          : (nowMin >= sMin ? nowMin - sMin : 1440 - sMin + nowMin);
+        const remain = Math.max(0, total - elapsed);
+        const pct = Math.min(100, Math.max(0, Math.round((elapsed / total) * 100)));
+        const remainText = remain >= 60
+          ? `本时段剩 ${Math.floor(remain / 60)} 小时 ${remain % 60} 分`
+          : `本时段剩 ${remain} 分钟`;
+        progressWrap.classList.remove('hidden');
+        document.getElementById('slotRemainText').textContent = remainText;
+        document.getElementById('slotPctText').textContent = `${pct}%`;
+        document.getElementById('slotProgressBar').style.width = `${pct}%`;
+      }
+    }
 
     const next = list[(idx + 1) % list.length];
     document.getElementById('nextSlotText').textContent = next ? `下一时段：${next.start} ${next.title}` : '';
@@ -1038,6 +1118,17 @@
       return;
     }
     const recent = weights.slice(-10);
+    const activeIdx = (selectedWeightIdx !== null && selectedWeightIdx >= 0 && selectedWeightIdx < recent.length)
+      ? selectedWeightIdx
+      : recent.length - 1;
+    const isLight = resolveTheme(themeMode) === 'light';
+    const cAccent = isLight ? '#007aff' : '#0a84ff';
+    const cDotStroke = isLight ? '#f2f2f7' : '#000000';
+    const cGrid = isLight ? 'rgba(60,60,67,0.18)' : 'rgba(84,84,88,0.45)';
+    const cAxis = isLight ? 'rgba(60,60,67,0.68)' : 'rgba(235,235,245,0.6)';
+    const cLabelHi = isLight ? '#000000' : '#ffffff';
+    const cLabelLo = isLight ? 'rgba(60,60,67,0.72)' : 'rgba(235,235,245,0.68)';
+
     const W = 336, H = 136, padL = 36, padR = 16, padT = 20, padB = 24;
     const vals = recent.map((w) => Number(w.kg));
     const rawMin = Math.min(...vals);
@@ -1054,14 +1145,25 @@
       x: padL + (i / (recent.length - 1)) * plotW,
       y: yOf(Number(w.kg)),
       kg: Number(w.kg),
-      date: w.date.slice(5)
+      date: w.date.slice(5),
+      fullDate: w.date
     }));
+
+    const sel = pts[activeIdx];
+    const prevPt = activeIdx > 0 ? pts[activeIdx - 1] : null;
+    const stepDelta = prevPt ? Number((sel.kg - prevPt.kg).toFixed(1)) : 0;
+    const stepText = prevPt && Math.abs(stepDelta) >= 0.05
+      ? `<span class="${stepDelta < 0 ? 'chart-delta-down' : 'chart-delta-up'}">${stepDelta > 0 ? '+' : ''}${stepDelta.toFixed(1)} kg</span>`
+      : '';
+    const totalDelta = Number((pts[pts.length - 1].kg - pts[0].kg).toFixed(1));
+    const totalClass = totalDelta <= 0 ? 'chart-delta-down' : 'chart-delta-up';
+    const totalLabel = `近 ${pts.length} 次 <span class="${totalClass}">${totalDelta > 0 ? '+' : ''}${totalDelta.toFixed(1)} kg</span>`;
 
     const gridLines = [maxV, midV, minV].map((v) => {
       const y = yOf(v).toFixed(1);
       return `
-        <line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(84,84,88,0.45)" stroke-dasharray="3 3" />
-        <text x="${padL - 6}" y="${(Number(y) + 3).toFixed(1)}" fill="rgba(235,235,245,0.6)" font-size="9.5" font-family="ui-monospace,Menlo,monospace" text-anchor="end">${v.toFixed(1)}</text>
+        <line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${cGrid}" stroke-dasharray="3 3" />
+        <text x="${padL - 6}" y="${(Number(y) + 3).toFixed(1)}" fill="${cAxis}" font-size="9.5" font-family="ui-monospace,Menlo,monospace" text-anchor="end">${v.toFixed(1)}</text>
       `;
     }).join('');
 
@@ -1069,27 +1171,37 @@
     const areaPath = `${linePath} L${pts[pts.length - 1].x.toFixed(1)},${(padT + plotH).toFixed(1)} L${pts[0].x.toFixed(1)},${(padT + plotH).toFixed(1)} Z`;
 
     const dots = pts.map((p, idx) => {
-      const isLast = idx === pts.length - 1;
-      const showLabel = isLast || idx === 0 || pts.length <= 6;
+      const isSel = idx === activeIdx;
+      const showLabel = isSel || idx === 0 || idx === pts.length - 1 || pts.length <= 5;
       return `
-        ${isLast ? `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="7" fill="rgba(10,132,255,0.22)" />` : ''}
-        <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${isLast ? 3.5 : 2.5}" fill="#0a84ff" stroke="#000000" stroke-width="1.5" />
-        ${showLabel ? `<text x="${p.x.toFixed(1)}" y="${(p.y - 8).toFixed(1)}" fill="${isLast ? '#ffffff' : 'rgba(235,235,245,0.68)'}" font-size="10" font-family="ui-monospace,Menlo,monospace" font-weight="${isLast ? 600 : 400}" text-anchor="middle">${p.kg.toFixed(1)}</text>` : ''}
-        <text x="${p.x.toFixed(1)}" y="${H - 6}" fill="rgba(235,235,245,0.55)" font-size="9" font-family="ui-monospace,Menlo,monospace" text-anchor="middle">${p.date}</text>
+        <g class="chart-dot-hit" data-widx="${idx}" tabindex="0" role="button" aria-label="${esc(p.fullDate)} 体重 ${p.kg.toFixed(1)} 公斤">
+          ${isSel ? `<line x1="${p.x.toFixed(1)}" y1="${padT}" x2="${p.x.toFixed(1)}" y2="${(padT + plotH).toFixed(1)}" stroke="${cAccent}" stroke-opacity="0.28" stroke-dasharray="2 2" />` : ''}
+          ${isSel ? `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="7.5" fill="${cAccent}" fill-opacity="0.22" />` : ''}
+          <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${isSel ? 3.8 : 2.5}" fill="${cAccent}" stroke="${cDotStroke}" stroke-width="1.5" />
+          <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="14" fill="transparent" />
+          ${showLabel ? `<text x="${p.x.toFixed(1)}" y="${(p.y - 8).toFixed(1)}" fill="${isSel ? cLabelHi : cLabelLo}" font-size="10" font-family="ui-monospace,Menlo,monospace" font-weight="${isSel ? 600 : 400}" text-anchor="middle">${p.kg.toFixed(1)}</text>` : ''}
+          <text x="${p.x.toFixed(1)}" y="${H - 6}" fill="${isSel ? cLabelHi : cAxis}" font-size="9" font-family="ui-monospace,Menlo,monospace" font-weight="${isSel ? 600 : 400}" text-anchor="middle">${p.date}</text>
+        </g>
       `;
     }).join('');
 
+    const ariaDesc = `体重趋势图：共 ${pts.length} 次记录，从 ${pts[0].fullDate} 的 ${pts[0].kg.toFixed(1)} kg 变化至 ${pts[pts.length - 1].fullDate} 的 ${pts[pts.length - 1].kg.toFixed(1)} kg`;
+
     wrap.innerHTML = `
-      <svg viewBox="0 0 ${W} ${H}" width="100%" height="136" style="display:block;">
+      <div class="chart-head mono">
+        <span class="chart-selected">${esc(sel.date)} · <strong>${sel.kg.toFixed(1)} kg</strong> ${stepText}</span>
+        <span>${totalLabel}</span>
+      </div>
+      <svg viewBox="0 0 ${W} ${H}" width="100%" height="136" style="display:block;" role="img" aria-label="${esc(ariaDesc)}">
         <defs>
           <linearGradient id="weightAreaGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#0a84ff" stop-opacity="0.22" />
-            <stop offset="100%" stop-color="#0a84ff" stop-opacity="0" />
+            <stop offset="0%" stop-color="${cAccent}" stop-opacity="0.22" />
+            <stop offset="100%" stop-color="${cAccent}" stop-opacity="0" />
           </linearGradient>
         </defs>
         ${gridLines}
-        <path d="${areaPath}" fill="url(#weightAreaGrad)" />
-        <path d="${linePath}" fill="none" stroke="#0a84ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="${areaPath}" fill="url(#weightAreaGrad)" pointer-events="none" />
+        <path d="${linePath}" fill="none" stroke="${cAccent}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" pointer-events="none" />
         ${dots}
       </svg>
     `;
@@ -1283,35 +1395,157 @@
     }
   }
 
+  function switchTab(tabName, { restoreScroll = true, pushHash = true } = {}) {
+    const valid = ['today', 'wallet', 'fitness', 'inbox'];
+    const nextTab = valid.includes(tabName) ? tabName : 'today';
+    tabScrollPos[currentTab] = window.scrollY;
+    currentTab = nextTab;
+    document.querySelectorAll('.nav-item').forEach((b) => {
+      const isCur = b.dataset.tab === currentTab;
+      b.classList.toggle('active', isCur);
+      if (isCur) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    });
+    document.querySelectorAll('.tab-panel').forEach((p) => {
+      const isCur = p.id === `tab-${currentTab}`;
+      p.classList.toggle('active', isCur);
+      p.setAttribute('aria-hidden', isCur ? 'false' : 'true');
+    });
+    document.getElementById('chatComposer').classList.toggle('hidden', currentTab !== 'inbox');
+    document.getElementById('mainContainer').classList.toggle('chat-mode', currentTab === 'inbox');
+    if (pushHash && window.location.hash !== `#${currentTab}`) {
+      history.replaceState(null, '', `#${currentTab}`);
+    }
+    if (currentTab === 'inbox') {
+      setTimeout(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }), 60);
+    } else if (restoreScroll) {
+      window.scrollTo({ top: tabScrollPos[currentTab] || 0 });
+    }
+  }
+
+  function bindSheetDragDismiss() {
+    document.querySelectorAll('.sheet-backdrop').forEach((backdrop) => {
+      const box = backdrop.querySelector('.sheet-box');
+      if (!box) return;
+      let startY = 0;
+      let deltaY = 0;
+      let dragging = false;
+
+      box.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 1) return;
+        if (box.scrollTop > 0) return;
+        const tag = e.target.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        startY = e.touches[0].clientY;
+        deltaY = 0;
+        dragging = true;
+      }, { passive: true });
+
+      box.addEventListener('touchmove', (e) => {
+        if (!dragging) return;
+        const dy = e.touches[0].clientY - startY;
+        if (dy > 8 && box.scrollTop <= 0) {
+          deltaY = dy;
+          box.classList.add('dragging');
+          box.style.transform = `translateY(${Math.min(dy, 260)}px)`;
+        } else if (dy < -4) {
+          dragging = false;
+          box.classList.remove('dragging');
+          box.style.transform = '';
+        }
+      }, { passive: true });
+
+      const finish = () => {
+        if (!dragging) return;
+        dragging = false;
+        box.classList.remove('dragging');
+        if (deltaY > 72) {
+          closeSheet(backdrop.id);
+        } else {
+          box.style.transform = '';
+        }
+        deltaY = 0;
+      };
+      box.addEventListener('touchend', finish, { passive: true });
+      box.addEventListener('touchcancel', finish, { passive: true });
+    });
+  }
+
   // ========== 事件绑定 ==========
   function bindEvents() {
-    // 底部 4 Tab 切换（切到「速记」自动显示底部微信输入栏）
+    // 底部 4 Tab 切换（保留滚动位置 + Hash 深度链接）
     document.querySelectorAll('.nav-item').forEach((btn) => {
       btn.addEventListener('click', () => {
-        currentTab = btn.dataset.tab;
-        document.querySelectorAll('.nav-item').forEach((b) => {
-          const isCur = b === btn;
-          b.classList.toggle('active', isCur);
-          if (isCur) b.setAttribute('aria-current', 'page');
-          else b.removeAttribute('aria-current');
-        });
-        document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === `tab-${currentTab}`));
-        document.getElementById('chatComposer').classList.toggle('hidden', currentTab !== 'inbox');
-        document.getElementById('mainContainer').classList.toggle('chat-mode', currentTab === 'inbox');
-        if (currentTab === 'inbox') {
-          setTimeout(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }), 60);
-        } else {
-          window.scrollTo({ top: 0 });
+        if (btn.dataset.tab === currentTab) {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
         }
+        switchTab(btn.dataset.tab);
       });
     });
 
-    // 统一关闭所有底部抽屉
+    window.addEventListener('hashchange', () => {
+      const h = window.location.hash.replace('#', '');
+      if (h && h !== currentTab) switchTab(h, { restoreScroll: false, pushHash: false });
+    });
+
+    // Toast 一键撤销按钮
+    document.getElementById('toastUndoBtn')?.addEventListener('click', () => {
+      const fn = pendingUndoFn;
+      pendingUndoFn = null;
+      clearTimeout(toastTimer);
+      document.getElementById('toast').classList.add('hidden');
+      if (fn) {
+        haptic(10);
+        fn();
+      }
+    });
+
+    // 统一关闭所有底部抽屉（按钮 / 遮罩 / 下拉手势 / Esc 键）
     document.querySelectorAll('[data-close]').forEach((btn) => {
       btn.addEventListener('click', () => closeSheet(btn.dataset.close));
     });
     document.querySelectorAll('.sheet-backdrop').forEach((el) => {
-      el.addEventListener('click', (e) => { if (e.target === el) el.classList.add('hidden'); });
+      el.addEventListener('click', (e) => { if (e.target === el) closeSheet(el.id); });
+    });
+    bindSheetDragDismiss();
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const lb = document.getElementById('lightbox');
+      if (lb && !lb.classList.contains('hidden')) { lb.classList.add('hidden'); return; }
+      const openBackdrop = document.querySelector('.sheet-backdrop:not(.hidden)');
+      if (openBackdrop) closeSheet(openBackdrop.id);
+    });
+
+    // 界面外观切换（深色 / 浅色 / 跟随系统）
+    document.getElementById('themeModeTabs')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.seg-btn');
+      if (!btn) return;
+      applyTheme(btn.dataset.themeMode, true);
+      renderFitness();
+      haptic(8);
+    });
+    window.matchMedia?.('(prefers-color-scheme: light)').addEventListener?.('change', () => {
+      if (themeMode === 'auto') {
+        applyTheme('auto', false);
+        renderFitness();
+      }
+    });
+
+    // 交互式体重趋势图：点击或键盘选中任意数据点
+    const selectWeightPoint = (target) => {
+      const hit = target.closest?.('[data-widx]');
+      if (!hit) return;
+      selectedWeightIdx = parseInt(hit.dataset.widx, 10);
+      const weights = (state.fitness?.weights || []).slice().sort((a, b) => a.date.localeCompare(b.date));
+      renderWeightChart(weights);
+    };
+    document.getElementById('weightChartWrap')?.addEventListener('click', (e) => selectWeightPoint(e.target));
+    document.getElementById('weightChartWrap')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        selectWeightPoint(e.target);
+      }
     });
 
     // 灯箱查看大图
@@ -1346,6 +1580,7 @@
       state.streak.history.push({ date: lToday, pct: pr.pct });
       saveLocalState();
       renderScoreCard();
+      haptic(15);
       showToast(`结算完成，连续守约 ${state.streak.currentDays} 天`);
     });
 
@@ -1374,11 +1609,25 @@
         return;
       }
       const delId = e.target.closest('[data-del]')?.dataset.del;
-      if (delId) { state.tasks = state.tasks.filter((t) => t.id !== delId); saveLocalState(); renderTasks(); return; }
+      if (delId) {
+        const idx = state.tasks.findIndex((t) => t.id === delId);
+        if (idx >= 0) {
+          const removed = state.tasks.splice(idx, 1)[0];
+          saveLocalState();
+          renderTasks();
+          showToast('已删除任务', () => {
+            state.tasks.splice(Math.min(idx, state.tasks.length), 0, removed);
+            saveLocalState();
+            renderTasks();
+            showToast('已恢复任务');
+          });
+        }
+        return;
+      }
       const row = e.target.closest('.task-item');
       if (!row) return;
       const t = state.tasks.find((x) => x.id === row.dataset.id);
-      if (t) { t.done = !t.done; saveLocalState(); renderTasks(); }
+      if (t) { t.done = !t.done; haptic(10); saveLocalState(); renderTasks(); }
     });
 
     document.getElementById('btnArchiveDoneTasks').addEventListener('click', () => {
@@ -1394,7 +1643,7 @@
       const btn = e.target.closest('.redline-btn');
       if (!btn) return;
       const item = (state.redlines?.items || []).find((i) => i.id === btn.dataset.rid);
-      if (item) { item.done = !item.done; state.redlines.date = logicalTodayStr(); saveLocalState(); renderRedlines(); }
+      if (item) { item.done = !item.done; state.redlines.date = logicalTodayStr(); haptic(10); saveLocalState(); renderRedlines(); }
     });
 
     // 钱包：记一笔/编辑支出抽屉（支持拍照同步减脂）、入账、校准、调预算、新一周、心愿、订阅、负债
@@ -1715,12 +1964,21 @@
     document.getElementById('expenseList').addEventListener('click', (e) => {
       const incId = e.target.closest('[data-incdel]')?.dataset.incdel;
       if (incId) {
-        const rec = state.finance.incomes.find((x) => x.id === incId);
-        if (rec) {
+        const idx = state.finance.incomes.findIndex((x) => x.id === incId);
+        if (idx >= 0) {
+          const rec = state.finance.incomes.splice(idx, 1)[0];
           if (rec.target === 'pool') state.finance.savingsPool = Number((Number(state.finance.savingsPool || 0) - Number(rec.amount || 0)).toFixed(2));
           else state.finance.weeklyBudget = Number((Number(state.finance.weeklyBudget || 0) - Number(rec.amount || 0)).toFixed(2));
-          state.finance.incomes = state.finance.incomes.filter((x) => x.id !== incId);
-          saveLocalState(); renderWallet(); showToast('已撤销该笔入账');
+          saveLocalState();
+          renderWallet();
+          showToast('已移除入账记录', () => {
+            state.finance.incomes.splice(Math.min(idx, state.finance.incomes.length), 0, rec);
+            if (rec.target === 'pool') state.finance.savingsPool = Number((Number(state.finance.savingsPool || 0) + Number(rec.amount || 0)).toFixed(2));
+            else state.finance.weeklyBudget = Number((Number(state.finance.weeklyBudget || 0) + Number(rec.amount || 0)).toFixed(2));
+            saveLocalState();
+            renderWallet();
+            showToast('已恢复入账记录');
+          });
         }
         return;
       }
@@ -1732,9 +1990,23 @@
       }
       const id = e.target.closest('[data-expdel]')?.dataset.expdel;
       if (id) {
-        state.finance.expenses = state.finance.expenses.filter((x) => x.id !== id);
-        state.fitness.mealPhotos = (state.fitness.mealPhotos || []).filter((p) => p.expenseId !== id);
-        saveLocalState(); renderWallet(); renderFitness(); showToast('已删除支出');
+        const idx = state.finance.expenses.findIndex((x) => x.id === id);
+        if (idx >= 0) {
+          const removedExp = state.finance.expenses.splice(idx, 1)[0];
+          const removedPhotos = (state.fitness.mealPhotos || []).filter((p) => p.expenseId === id);
+          state.fitness.mealPhotos = (state.fitness.mealPhotos || []).filter((p) => p.expenseId !== id);
+          saveLocalState();
+          renderWallet();
+          renderFitness();
+          showToast(`已删除「${removedExp.label}」`, () => {
+            state.finance.expenses.splice(Math.min(idx, state.finance.expenses.length), 0, removedExp);
+            if (removedPhotos.length) state.fitness.mealPhotos.push(...removedPhotos);
+            saveLocalState();
+            renderWallet();
+            renderFitness();
+            showToast('已恢复支出记录');
+          });
+        }
       }
     });
 
@@ -1750,8 +2022,10 @@
       else state.fitness.weights.push({ date: today, kg });
       document.getElementById('inputWeight').value = '';
       closeSheet('sheetWeight');
+      selectedWeightIdx = null;
       saveLocalState();
       renderFitness();
+      haptic(12);
       showToast(`今日体重 ${kg.toFixed(1)} kg 已记录`);
     });
 
@@ -1810,12 +2084,26 @@
       closeSheet('sheetWorkout');
       saveLocalState();
       renderFitness();
+      haptic(15);
       showToast(`${selectedWorkoutType} ${mins}min 已打卡`);
     });
 
     document.getElementById('climbLog').addEventListener('click', (e) => {
       const id = e.target.closest('[data-wdel]')?.dataset.wdel;
-      if (id) { state.fitness.workouts = state.fitness.workouts.filter((w) => w.id !== id); saveLocalState(); renderFitness(); }
+      if (id) {
+        const idx = state.fitness.workouts.findIndex((w) => w.id === id);
+        if (idx >= 0) {
+          const removed = state.fitness.workouts.splice(idx, 1)[0];
+          saveLocalState();
+          renderFitness();
+          showToast('已删除运动记录', () => {
+            state.fitness.workouts.splice(Math.min(idx, state.fitness.workouts.length), 0, removed);
+            saveLocalState();
+            renderFitness();
+            showToast('已恢复运动记录');
+          });
+        }
+      }
     });
 
     document.getElementById('btnOpenMeasureSheet').addEventListener('click', () => openSheet('sheetMeasure'));
@@ -1972,7 +2260,20 @@
         return;
       }
       const delId = e.target.closest('[data-indel]')?.dataset.indel;
-      if (delId) { state.inbox = state.inbox.filter((x) => x.id !== delId); saveLocalState(); renderInbox(); }
+      if (delId) {
+        const idx = state.inbox.findIndex((x) => x.id === delId);
+        if (idx >= 0) {
+          const removed = state.inbox.splice(idx, 1)[0];
+          saveLocalState();
+          renderInbox();
+          showToast('已删除速记', () => {
+            state.inbox.splice(Math.min(idx, state.inbox.length), 0, removed);
+            saveLocalState();
+            renderInbox();
+            showToast('已恢复速记');
+          });
+        }
+      }
     });
 
     // 切仓、同步、设置
@@ -2217,6 +2518,7 @@
     saveLocalState();
     renderWallet();
     renderFitness();
+    haptic(12);
     showToast(photoPath ? `已记账并打卡：${label} -¥${amount.toFixed(2)}` : `已记账：${label} -¥${amount.toFixed(2)}`);
   }
 
@@ -2229,11 +2531,20 @@
 
   // ========== 启动 ==========
   function init() {
+    applyTheme(themeMode, false);
     syncTopbarHeight();
     window.addEventListener('resize', syncTopbarHeight);
     rolloverDayIfNeeded(false);
     bindEvents();
     renderAll();
+    const initHash = window.location.hash.replace('#', '');
+    if (['today', 'wallet', 'fitness', 'inbox'].includes(initHash)) {
+      switchTab(initHash, { restoreScroll: false, pushHash: false });
+    } else {
+      document.querySelectorAll('.tab-panel').forEach((p) => {
+        p.setAttribute('aria-hidden', p.id === 'tab-today' ? 'false' : 'true');
+      });
+    }
     setInterval(renderNowCard, 30000);
     if ('serviceWorker' in navigator) {
       let swReloading = false;
