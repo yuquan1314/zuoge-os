@@ -6,6 +6,16 @@
   const SHA_KEY = 'zuoge_os_sha_v1';
   const DIRTY_KEY = 'zuoge_os_dirty_v1';
 
+  // 统一 1.5px 描边线性 SVG 图标集（零外部 CDN，零 Emoji）
+  const ICO = {
+    check: '<svg class="ic ic-sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>',
+    edit: '<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4z"/></svg>',
+    x: '<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+    copy: '<svg class="ic ic-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+    pin: '<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>',
+    undo: '<svg class="ic ic-sm" viewBox="0 0 24 24"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>'
+  };
+
   const DEFAULT_TRAINING_PLAN = {
     activeStage: 1,
     stages: [
@@ -35,7 +45,7 @@
     aiMessage: {
       date: todayStr(),
       author: 'AI 管家',
-      text: '点右上角 ⚙️ 填入你的 GitHub Fine-grained Token，即可直连独立私有仓 zuoge-os-data 实现跨 Agent 双向同步与私密拍照打卡！'
+      text: '点右上角设置填入 GitHub Fine-grained Token，即可直连私有仓 zuoge-os-data 实现双向同步与私密拍照打卡。'
     },
     streak: { currentDays: 2, bestDays: 2, lastCheckDate: '', history: [] },
     schedule: [
@@ -49,7 +59,7 @@
       { id: 's8', start: '23:30', end: '08:20', title: '回寝室睡觉', location: '寝室', rule: '沾床禁刷短视频', tag: 'sleep' }
     ],
     deadlines: [{ id: 'd1', title: '演示死线任务', date: todayStr(), priority: 'P0' }],
-    tasks: [{ id: 't1', title: '点击右上角 ⚙️ 连接你的私有数据仓', tag: '配置', done: false, archived: false, date: todayStr() }],
+    tasks: [{ id: 't1', title: '点击右上角设置连接私有数据仓', tag: '配置', done: false, archived: false, date: todayStr() }],
     redlines: {
       date: todayStr(),
       items: [
@@ -80,7 +90,12 @@
       trainingPlan: structuredClone(DEFAULT_TRAINING_PLAN),
       workouts: [],
       climbs: [],
-      weights: [{ date: todayStr(), kg: 80.0 }],
+      weights: [
+        { date: '2026-12-13', kg: 80.6 },
+        { date: '2026-12-14', kg: 80.3 },
+        { date: '2026-12-15', kg: 80.1 },
+        { date: todayStr(), kg: 79.8 }
+      ],
       measurements: [],
       mealPhotos: [],
       rules: [
@@ -88,14 +103,14 @@
         '晚饭七分饱，消化半小时直接去运动。'
       ]
     },
-    pinnedMemos: [{ id: 'pm-demo', title: '置顶长期备忘示例：重要提醒永远钉在顶部不被刷下去', done: false, createdAt: todayStr() }],
+    pinnedMemos: [{ id: 'pm-demo', title: '置顶长期备忘示例：重要提醒常驻顶部不被刷下去', done: false, createdAt: todayStr() }],
     personalHabits: {
       rhythm: { weeklyLimit: 2, logs: [] },
       handCare: { startDate: todayStr(), bestDays: 1, lastCheckDate: '', resetCount: 0, photos: [] },
       bodyCheck: { photos: [] }
     },
     inbox: [
-      { id: 'ai-demo', role: 'ai', author: 'AI 管家', time: `${todayStr()} 09:00`, tag: 'AI回复', archived: false, text: '欢迎使用 V4 气泡对话流！底部支持 5000 字语音碎碎念和 📷 拍照打卡。' }
+      { id: 'ai-demo', role: 'ai', author: 'AI 管家', time: `${todayStr()} 09:00`, tag: 'AI回复', archived: false, text: '已进入 V5.0 对话流，底部支持长文本记录与拍照上传。' }
     ]
   };
 
@@ -374,7 +389,7 @@
     const daysLeft = Math.ceil((new Date(cfg.tokenExpire + 'T00:00:00') - new Date(todayStr() + 'T00:00:00')) / 86400000);
     if (daysLeft <= 7) {
       document.getElementById('tokenExpireText').textContent =
-        daysLeft <= 0 ? '⚠️ GitHub Token 已到期，点右侧更换（数据零丢失）' : `🔑 GitHub Token 还有 ${daysLeft} 天到期`;
+        daysLeft <= 0 ? 'GitHub Token 已到期，点右侧更换（数据零丢失）' : `GitHub Token 还有 ${daysLeft} 天到期`;
       banner.classList.remove('hidden');
     } else banner.classList.add('hidden');
   }
@@ -410,12 +425,12 @@
         renderAll();
         if (rolled) saveLocalState(true);
         else updateSyncUI('synced', '已同步');
-        if (!silent) showToast('✅ 已拉取最新私有数据仓');
+        if (!silent) showToast('已拉取最新私有数据仓');
       }
       return true;
     } catch (err) {
       updateSyncUI('error', '同步失败');
-      if (!silent) showToast(`⚠️ 拉取失败：${err.message}`);
+      if (!silent) showToast(`拉取失败：${err.message}`);
       return false;
     }
   }
@@ -516,7 +531,7 @@
         body: JSON.stringify(body)
       });
       if (resp.status === 409 || resp.status === 422) {
-        showToast('🔄 检测到电脑 AI 更新，自动合并中...');
+        showToast('检测到远端更新，自动合并中');
         await pullFromGitHub(true);
         return;
       }
@@ -527,10 +542,10 @@
       isDirty = false;
       localStorage.setItem(DIRTY_KEY, '0');
       updateSyncUI('synced', '已同步');
-      showToast('✅ 已同步至私有仓');
+      showToast('已同步至私有仓');
     } catch (err) {
       updateSyncUI('dirty', '离线待同步');
-      showToast(`⚠️ 暂存本地（${err.message}），有网后点同步`);
+      showToast(`暂存本地（${err.message}）`);
     }
   }
 
@@ -567,7 +582,7 @@
     const budgetOk = todaySpent <= Number(state.finance?.dailyLimit || 33);
 
     let label = '稳步推进中';
-    if (pct >= 100 && budgetOk) label = '✅ 今日全部达成';
+    if (pct >= 100 && budgetOk) label = '今日全部达成';
     else if (pct >= 75) label = '状态很稳';
     else if (pct >= 40) label = '进行中';
 
@@ -609,9 +624,9 @@
     if (!slot) return;
 
     card.classList.add(`tag-${slot.tag || 'focus'}`);
-    document.getElementById('nowBadge').textContent = isGap ? `● 即将开始 · ${slot.start}–${slot.end}` : `● ${slot.start} – ${slot.end}`;
+    document.getElementById('nowBadge').innerHTML = `<span class="live-dot"></span>${esc(isGap ? `即将开始 · ${slot.start}–${slot.end}` : `${slot.start} – ${slot.end}`)}`;
     document.getElementById('nowTitle').textContent = slot.title;
-    document.getElementById('nowLocation').textContent = slot.location ? `📍 ${slot.location}` : '';
+    document.getElementById('nowLocation').textContent = slot.location || '';
     document.getElementById('nowRule').textContent = slot.rule || '';
 
     const next = list[(idx + 1) % list.length];
@@ -619,7 +634,7 @@
 
     document.getElementById('scheduleDrawer').innerHTML = list.map((s, i) => `
       <div class="slot-row ${i === idx ? 'current' : ''}">
-        <div class="slot-time">${esc(s.start)}-${esc(s.end)}</div>
+        <div class="slot-time mono">${esc(s.start)}-${esc(s.end)}</div>
         <div><div><strong>${esc(s.title)}</strong></div><div class="muted">${esc(s.rule || '')}</div></div>
       </div>
     `).join('');
@@ -628,6 +643,12 @@
   function renderScoreCard() {
     const pr = calcTodayProgress();
     document.getElementById('todayScore').textContent = `${pr.pct}%`;
+    const arc = document.getElementById('scoreArc');
+    if (arc) {
+      const circ = 157.08;
+      arc.style.strokeDashoffset = (circ * (1 - Math.min(100, Math.max(0, pr.pct)) / 100)).toFixed(2);
+      arc.classList.toggle('complete', pr.pct >= 100 && pr.budgetOk);
+    }
     document.getElementById('rankBadge').textContent = pr.label;
     document.getElementById('scoreBreakdown').textContent =
       `任务 ${pr.doneTasks}/${pr.totalTasks} · 红线 ${pr.doneRedlines}/${pr.totalRedlines} · ${pr.budgetOk ? '预算正常' : '超预算'}`;
@@ -636,9 +657,9 @@
     document.getElementById('streakBest').textContent = st.bestDays || 0;
     const btn = document.getElementById('btnCheckinDay');
     const checked = st.lastCheckDate === logicalTodayStr();
-    btn.textContent = checked ? '✅ 已结算' : '今日结算';
+    btn.textContent = checked ? '已结算' : '今日结算';
     btn.disabled = checked;
-    btn.style.opacity = checked ? '0.55' : '1';
+    btn.style.opacity = checked ? '0.45' : '1';
   }
 
   function renderAiMessage() {
@@ -653,12 +674,12 @@
     const items = (state.deadlines || []).slice().sort((a, b) => a.date.localeCompare(b.date));
     wrap.innerHTML = items.map((dl) => {
       const diff = Math.ceil((new Date(dl.date + 'T00:00:00') - today) / 86400000);
-      const label = diff < 0 ? '已过' : diff === 0 ? '今天！' : `剩 ${diff} 天`;
+      const label = diff < 0 ? '已过' : diff === 0 ? '今天' : `剩 ${diff} 天`;
       return `
         <div class="dl-chip ${diff <= 3 && diff >= 0 ? 'urgent' : ''}">
-          <div class="dl-days">${label}</div>
+          <div class="dl-days mono">${label}</div>
           <div class="dl-title">${esc(dl.title)}</div>
-          <div class="dl-date">${esc(dl.date)}</div>
+          <div class="dl-date mono">${esc(dl.date)}</div>
         </div>
       `;
     }).join('') || '<div class="muted small">暂无死线</div>';
@@ -672,13 +693,13 @@
 
     document.getElementById('taskList').innerHTML = list.map((t) => `
       <div class="task-item ${t.done ? 'done' : ''}" data-id="${esc(t.id)}">
-        <div class="check-box">${t.done ? '✓' : ''}</div>
+        <div class="check-box">${t.done ? ICO.check : ''}</div>
         <div class="task-text">${esc(t.title)}</div>
         ${t.tag ? `<span class="task-tag">${esc(t.tag)}</span>` : ''}
-        <button class="mini-icon" data-edit="${esc(t.id)}" title="编辑">✎</button>
-        <button class="task-del" data-del="${esc(t.id)}" title="删除">✕</button>
+        <button type="button" class="row-icon-btn" data-edit="${esc(t.id)}" title="编辑" aria-label="编辑">${ICO.edit}</button>
+        <button type="button" class="row-icon-btn" data-del="${esc(t.id)}" title="删除" aria-label="删除">${ICO.x}</button>
       </div>
-    `).join('') || '<div class="muted small">今日任务已清空，点右上角 + 添加</div>';
+    `).join('') || '<div class="muted small">今日任务已清空，点右上角添加</div>';
     renderScoreCard();
   }
 
@@ -686,8 +707,8 @@
     const items = state.redlines?.items || [];
     document.getElementById('redlineCount').textContent = `${items.filter((i) => i.done).length} / ${items.length}`;
     document.getElementById('redlineGrid').innerHTML = items.map((it) => `
-      <button class="redline-btn ${it.done ? 'done' : ''}" data-rid="${esc(it.id)}">
-        <span>${it.done ? '✅' : '⬜'}</span><span>${esc(it.label)}</span>
+      <button type="button" class="redline-btn ${it.done ? 'done' : ''}" data-rid="${esc(it.id)}">
+        <span class="check-box">${it.done ? ICO.check : ''}</span><span>${esc(it.label)}</span>
       </button>
     `).join('');
     renderScoreCard();
@@ -730,38 +751,38 @@
       return `
         <div class="wish-item ${w.done ? 'done' : ''}">
           <div class="wish-top">
-            <span class="wish-name">${w.done ? '✅ ' : '🎯 '}${esc(w.name)}</span>
-            <span class="wish-price">¥${price.toFixed(0)}</span>
+            <span class="wish-name">${esc(w.name)}</span>
+            <span class="wish-price mono">¥${price.toFixed(2)}</span>
           </div>
-          <div class="progress-bar" style="margin-bottom:5px;">
-            <div class="progress-fill ${w.done || canBuy ? 'fill-green' : 'fill-purple'}" style="width:${pct}%"></div>
+          <div class="progress-bar" style="margin-bottom:8px;">
+            <div class="progress-fill ${w.done || canBuy ? 'fill-positive' : ''}" style="width:${pct}%"></div>
           </div>
           <div class="wish-foot">
-            <span>${esc(w.note || (w.done ? '已实现！' : `基金池进度 ${pct}%`))}</span>
-            <span>
-              ${canBuy ? `<button class="btn-mini btn-mini-green" data-wishbuy="${esc(w.id)}">拿下 🎉</button>` : ''}
-              ${w.done ? '<span style="color:#10b981;font-weight:700;">已拥有</span>' : (!canBuy ? `差 ¥${(price - pool).toFixed(0)}` : '')}
-              <button class="task-del" data-wishdel="${esc(w.id)}" title="删除">✕</button>
+            <span>${esc(w.note || (w.done ? '已实现' : `基金池进度 ${pct}%`))}</span>
+            <span class="wish-actions mono">
+              ${canBuy ? `<button type="button" class="btn-mini btn-mini-solid" data-wishbuy="${esc(w.id)}">解锁</button>` : ''}
+              ${w.done ? '<span style="color:var(--positive);">已拥有</span>' : (!canBuy ? `差 ¥${(price - pool).toFixed(2)}` : '')}
+              <button type="button" class="row-icon-btn" data-wishdel="${esc(w.id)}" title="删除" aria-label="删除">${ICO.x}</button>
             </span>
           </div>
         </div>
       `;
-    }).join('') || '<div class="muted small">还没有心愿，把想买的装备加进来攒钱解锁！</div>';
+    }).join('') || '<div class="muted small">暂无心愿目标</div>';
 
     // 固定订阅
     const subs = fin.subscriptions || [];
     const activeSum = subs.filter((s) => s.active).reduce((a, b) => a + Number(b.monthlyCny || 0), 0);
     const totalSum = subs.reduce((a, b) => a + Number(b.monthlyCny || 0), 0);
-    document.getElementById('subSummary').textContent = `实付 ¥${activeSum.toFixed(0)}/月（常态 ¥${totalSum.toFixed(0)}）`;
+    document.getElementById('subSummary').textContent = `实付 ¥${activeSum.toFixed(0)}/月 · 常态 ¥${totalSum.toFixed(0)}`;
     document.getElementById('subList').innerHTML = subs.map((s) => `
       <div class="sub-row ${s.active ? '' : 'paused'}">
         <div style="flex:1;cursor:pointer;" data-subtoggle="${esc(s.id)}">
-          <div><strong>${s.active ? '🟢' : '⏸️'} ${esc(s.name)}</strong></div>
+          <div class="sub-title-line"><i class="status-dot"></i><strong>${esc(s.name)}</strong></div>
           <div class="muted small">${esc(s.note || '')}</div>
         </div>
-        <span class="sub-cost">¥${Number(s.monthlyCny).toFixed(0)}/月</span>
-        <button class="mini-icon" data-subedit="${esc(s.id)}" title="改金额">✎</button>
-        <button class="task-del" data-subdel="${esc(s.id)}" title="删除">✕</button>
+        <span class="sub-cost mono">¥${Number(s.monthlyCny).toFixed(0)}/月</span>
+        <button type="button" class="row-icon-btn" data-subedit="${esc(s.id)}" title="改金额" aria-label="改金额">${ICO.edit}</button>
+        <button type="button" class="row-icon-btn" data-subdel="${esc(s.id)}" title="删除" aria-label="删除">${ICO.x}</button>
       </div>
     `).join('') || '<div class="muted small">暂无固定订阅</div>';
 
@@ -770,13 +791,13 @@
     const unpaid = debts.filter((d) => !d.paid).reduce((s, d) => s + Number(d.amount || 0), 0);
     const debtCard = document.getElementById('debtCard');
     debtCard.classList.toggle('all-paid', unpaid <= 0);
-    document.getElementById('debtHeading').textContent = unpaid <= 0 ? '✅ 0 负债（点此看历史）' : '⚠️ 待清零负债';
-    document.getElementById('debtTotal').textContent = unpaid <= 0 ? '¥0.00 无债 🎉' : `¥${unpaid.toFixed(2)}`;
+    document.getElementById('debtHeading').textContent = unpaid <= 0 ? '0 负债（查看历史）' : '待清零负债';
+    document.getElementById('debtTotal').textContent = unpaid <= 0 ? '¥0.00' : `¥${unpaid.toFixed(2)}`;
     document.getElementById('btnClearAllDebts').classList.toggle('hidden', unpaid <= 0);
     document.getElementById('debtBody').classList.toggle('hidden', unpaid <= 0 && !debtExpanded);
     document.getElementById('debtList').innerHTML = debts.map((d) => `
       <div class="debt-row ${d.paid ? 'paid' : ''}" data-did="${esc(d.id)}">
-        <span>${d.paid ? '✅' : '⬜'} ${esc(d.name)}</span><strong>¥${Number(d.amount).toFixed(2)}</strong>
+        <span>${esc(d.name)}</span><strong class="mono">¥${Number(d.amount).toFixed(2)}</strong>
       </div>
     `).join('') || '<div class="muted small">无负债记录</div>';
 
@@ -789,16 +810,16 @@
       const mTotal = allMonthExp.reduce((s, e) => s + Number(e.amount || 0), 0);
       const byCat = {};
       allMonthExp.forEach((e) => { byCat[e.cat || '餐饮'] = (byCat[e.cat || '餐饮'] || 0) + Number(e.amount || 0); });
-      const catText = Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ¥${v.toFixed(1)}`).join(' · ') || '暂无';
-      monthSummaryEl.innerHTML = `<strong>${curMonth} 累计支出：¥${mTotal.toFixed(2)}</strong>（${allMonthExp.length} 笔）<br/>分类：${esc(catText)}`;
+      const catText = Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ¥${v.toFixed(2)}`).join(' · ') || '暂无';
+      monthSummaryEl.innerHTML = `<strong class="mono">${curMonth} 累计支出 ¥${mTotal.toFixed(2)}</strong>（${allMonthExp.length} 笔）<br/>分类：${esc(catText)}`;
       monthSummaryEl.classList.remove('hidden');
       document.getElementById('expenseList').innerHTML = allMonthExp.slice().reverse().map((e) => `
         <div class="exp-item">
           <div class="exp-left">
             ${e.photoPath ? `<img class="exp-thumb" data-photo-path="${esc(e.photoPath)}" data-viewphoto="${esc(e.photoPath)}" data-viewcap="${esc(`${e.date} ${e.time || ''} · ${e.label} (¥${Number(e.amount).toFixed(2)})`)}" alt="照片" />` : ''}
-            <div class="exp-info"><strong>${esc(e.label)}</strong><div class="muted small">${esc(e.date)} ${esc(e.time || '')} · ${esc(e.cat || '餐饮')}</div></div>
+            <div class="exp-info"><strong>${esc(e.label)}</strong><div class="muted small mono">${esc(e.date)} ${esc(e.time || '')} · ${esc(e.cat || '餐饮')}</div></div>
           </div>
-          <span class="exp-amt">-¥${Number(e.amount).toFixed(2)}</span>
+          <span class="exp-amt mono">-¥${Number(e.amount).toFixed(2)}</span>
         </div>
       `).join('') || '<div class="muted small">本月暂无支出</div>';
       hydratePrivatePhotos(document.getElementById('expenseList'));
@@ -813,8 +834,11 @@
         if (row._kind === 'inc') {
           return `
             <div class="exp-item">
-              <div class="exp-info"><strong>${esc(row.label)}</strong><div class="muted small">${esc(row.date)} ${esc(row.time || '')} · ${row.target === 'pool' ? '入账→基金池' : '入账→可用余额'}</div></div>
-              <div class="exp-right"><span class="inc-amt">+¥${Number(row.amount).toFixed(2)}</span><button class="task-del" data-incdel="${esc(row.id)}" title="撤销">✕</button></div>
+              <div class="exp-info"><strong>${esc(row.label)}</strong><div class="muted small mono">${esc(row.date)} ${esc(row.time || '')} · ${row.target === 'pool' ? '入账至基金池' : '入账至可用余额'}</div></div>
+              <div class="exp-right">
+                <span class="inc-amt mono">+¥${Number(row.amount).toFixed(2)}</span>
+                <button type="button" class="row-icon-btn" data-incdel="${esc(row.id)}" title="撤销" aria-label="撤销">${ICO.x}</button>
+              </div>
             </div>
           `;
         }
@@ -822,12 +846,12 @@
           <div class="exp-item">
             <div class="exp-left">
               ${row.photoPath ? `<img class="exp-thumb" data-photo-path="${esc(row.photoPath)}" data-viewphoto="${esc(row.photoPath)}" data-viewcap="${esc(`${row.date} ${row.time || ''} · ${row.label} (¥${Number(row.amount).toFixed(2)})`)}" alt="照片" />` : ''}
-              <div class="exp-info"><strong>${esc(row.label)}</strong><div class="muted small">${esc(row.date)} ${esc(row.time || '')} · ${esc(row.cat || '餐饮')}</div></div>
+              <div class="exp-info"><strong>${esc(row.label)}</strong><div class="muted small mono">${esc(row.date)} ${esc(row.time || '')} · ${esc(row.cat || '餐饮')}</div></div>
             </div>
             <div class="exp-right">
-              <span class="exp-amt">-¥${Number(row.amount).toFixed(2)}</span>
-              <button class="mini-icon" data-expedit="${esc(row.id)}" title="修改或补传照片">✎</button>
-              <button class="task-del" data-expdel="${esc(row.id)}" title="删除">✕</button>
+              <span class="exp-amt mono">-¥${Number(row.amount).toFixed(2)}</span>
+              <button type="button" class="row-icon-btn" data-expedit="${esc(row.id)}" title="修改或补传照片" aria-label="修改">${ICO.edit}</button>
+              <button type="button" class="row-icon-btn" data-expdel="${esc(row.id)}" title="删除" aria-label="删除">${ICO.x}</button>
             </div>
           </div>
         `;
@@ -856,7 +880,7 @@
     // 14 天吃动日历
     renderCalendar14();
 
-    // 今日饮食联动（自动拉取钱包今日餐饮）+ 热量预估条 + 餐盘照
+    // 今日饮食联动 + 热量估算条 + 餐盘照
     const today = todayStr();
     const todayMeals = (state.finance?.expenses || []).filter((e) => e.date === today && e.cat === '餐饮');
     const calTarget = Math.max(1000, Number(fit.dailyCalorieTarget || 1750));
@@ -864,32 +888,32 @@
     const hasKcal = todayMeals.some((m) => Number(m.kcal || 0) > 0);
     document.getElementById('todayCalorieText').textContent = hasKcal
       ? `约 ${totalKcal} / ${calTarget} kcal`
-      : `待 AI 看图估算 / ${calTarget} kcal`;
+      : `待 AI 估算 / ${calTarget} kcal`;
     const calBar = document.getElementById('todayCalorieBar');
     calBar.style.width = `${Math.min(100, Math.round((totalKcal / calTarget) * 100))}%`;
-    calBar.className = `progress-fill ${totalKcal > calTarget ? 'fill-danger' : 'fill-green'}`;
+    calBar.className = `progress-fill ${totalKcal > calTarget ? 'fill-danger' : 'fill-positive'}`;
 
     const mealsEl = document.getElementById('todayMealsList');
     mealsEl.innerHTML = todayMeals.map((m) => `
       <div class="meal-row">
         <div class="meal-row-left">
           ${m.photoPath ? `<img class="exp-thumb" data-photo-path="${esc(m.photoPath)}" data-viewphoto="${esc(m.photoPath)}" data-viewcap="${esc(`${m.date} ${m.time || ''} · ${m.label} (¥${Number(m.amount).toFixed(2)})`)}" alt="餐盘照" />` : ''}
-          <span class="meal-row-text">🍽️ ${esc(m.time || '')} ${esc(m.label)}</span>
+          <span class="meal-row-text"><span class="muted mono">${esc(m.time || '')}</span> ${esc(m.label)}</span>
         </div>
-        <div class="meal-row-right">
-          <strong class="accent-amber">¥${Number(m.amount).toFixed(1)}</strong>
+        <div class="meal-row-right mono">
+          <strong>¥${Number(m.amount).toFixed(2)}</strong>
           ${m.kcal ? `<span class="meal-kcal">~${Number(m.kcal)} kcal</span>` : ''}
         </div>
       </div>
-    `).join('') || '<div class="muted small">今日还没有餐饮记账（点右上角「+ 记一餐」或在钱包记餐饮并拍照，这里会自动同步！）</div>';
+    `).join('') || '<div class="muted small">今日尚无餐饮记账，点右上角记一餐</div>';
     hydratePrivatePhotos(mealsEl);
 
     const photos = (fit.mealPhotos || []).slice(-10).reverse();
     const strip = document.getElementById('mealPhotoStrip');
     strip.innerHTML = photos.map((p) => `
-      <div class="photo-card" data-viewphoto="${esc(p.photoPath)}" data-viewcap="${esc(`${p.date} ${p.time || ''} · ${p.note || '餐盘打卡'}`)}">
+      <div class="photo-card" data-viewphoto="${esc(p.photoPath)}" data-viewcap="${esc(`${p.date} ${p.time || ''} · ${p.note || '餐盘记录'}`)}">
         <img data-photo-path="${esc(p.photoPath)}" alt="餐盘照" />
-        <div class="photo-cap">${esc(p.date.slice(5))} ${esc(p.time || '')}</div>
+        <div class="photo-cap mono">${esc(p.date.slice(5))} ${esc(p.time || '')}</div>
       </div>
     `).join('');
     hydratePrivatePhotos(strip);
@@ -898,23 +922,23 @@
     renderTrainingPlan();
     const workouts = fit.workouts || [];
     const targetC = Number(fit.weeklyClimbTarget || 3);
-    document.getElementById('climbStatus').textContent = workouts.length >= targetC ? `${workouts.length}/${targetC} 🏆` : `${workouts.length}/${targetC}`;
+    document.getElementById('climbStatus').textContent = `${workouts.length} / ${targetC}`;
     const shortType = (t) => ({ '健身房爬坡': '爬坡', '上肢核心力量': '力量', '跳绳': '跳绳', '快走': '快走' }[t] || String(t || '运动').slice(0, 3));
     const orbs = [];
     for (let i = 0; i < targetC; i++) {
       const done = i < workouts.length;
       orbs.push(`
         <div class="climb-orb ${done ? 'done' : ''}">
-          <div style="font-size:17px">${done ? '🔥' : i + 1}</div>
+          <div class="climb-orb-idx mono">${done ? ICO.check : `0${i + 1}`}</div>
           <div>${done ? esc(shortType(workouts[i].type)) : '待打卡'}</div>
         </div>
       `);
     }
     document.getElementById('climbCircles').innerHTML = orbs.join('');
     document.getElementById('climbLog').innerHTML = workouts.slice().reverse().map((w) => `
-      <div style="display:flex;justify-content:space-between;align-items:center;">
-        <span>✅ ${esc(w.date)} · <strong>${esc(w.type || '爬坡')}</strong> ${w.mins ? `${w.mins}min` : ''} ${w.note ? `(${esc(w.note)})` : ''}</span>
-        <button class="task-del" data-wdel="${esc(w.id)}">✕</button>
+      <div class="climb-log-row">
+        <span><span class="mono muted">${esc(w.date)}</span> · <strong>${esc(w.type || '爬坡')}</strong> ${w.mins ? `<span class="mono">${w.mins}min</span>` : ''} ${w.note ? `(${esc(w.note)})` : ''}</span>
+        <button type="button" class="row-icon-btn" data-wdel="${esc(w.id)}" title="删除" aria-label="删除">${ICO.x}</button>
       </div>
     `).join('');
 
@@ -941,12 +965,12 @@
       const worked = workoutSet.has(ds);
       const hasMeal = mealSet.has(ds);
       const kg = wMap.get(ds);
-      const dots = `${worked ? '🟢' : ''}${hasMeal ? '🔵' : ''}`;
+      const dots = `${worked ? '<i class="cal-dot dot-work"></i>' : ''}${hasMeal ? '<i class="cal-dot dot-meal"></i>' : ''}`;
       cells.push(`
         <div class="cal-cell ${ds === today ? 'today' : ''} ${worked ? 'worked' : ''}">
-          <div class="cal-day">${d.getDate()}</div>
-          <div class="cal-dots">${dots || '·'}</div>
-          <div class="cal-w">${kg ? kg.toFixed(1) : '--'}</div>
+          <div class="cal-day mono">${d.getDate()}</div>
+          <div class="cal-dots">${dots || '<i class="cal-dot-empty"></i>'}</div>
+          <div class="cal-w mono">${kg ? kg.toFixed(1) : '--'}</div>
         </div>
       `);
     }
@@ -959,7 +983,7 @@
     const activeNum = Number(tp.activeStage || 1);
     const active = stages.find((s) => Number(s.stage) === activeNum) || stages[0];
     document.getElementById('trainingPlanBrief').innerHTML = active
-      ? `<strong>📋 ${esc(active.name)}</strong><br/>${esc(active.summary)}<div class="muted small" style="margin-top:2px;">${esc(active.fallback || '')}</div>`
+      ? `<strong>${esc(active.name)}</strong><br/>${esc(active.summary)}<div class="muted small" style="margin-top:4px;">${esc(active.fallback || '')}</div>`
       : '';
     document.getElementById('trainingPlanDrawer').innerHTML = stages.map((st) => {
       const isCur = Number(st.stage) === activeNum;
@@ -970,7 +994,7 @@
             ${isCur ? '<span class="badge-count">当前阶段</span>' : `<button type="button" class="link-btn" data-setstage="${st.stage}">切换此阶段</button>`}
           </div>
           <div class="muted small">${esc(st.summary)}</div>
-          <ul class="rule-list" style="margin-top:4px;font-size:11.5px;">${(st.items || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+          <ul class="rule-list" style="margin-top:6px;font-size:12px;">${(st.items || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
         </div>
       `;
     }).join('');
@@ -982,7 +1006,7 @@
     const remindPill = document.getElementById('measureRemindPill');
     if (!list.length) {
       remindPill?.classList.add('hidden');
-      el.innerHTML = '<div class="muted small">尚未录入身体围度，软皮尺到货后点右上角录入，之后每 7 天提醒更新一次！</div>';
+      el.innerHTML = '<div class="muted small">尚未录入身体围度，软皮尺到货后点右上角录入，之后每 7 天提醒更新一次。</div>';
       return;
     }
     const latest = list[list.length - 1];
@@ -999,38 +1023,76 @@
       let delta = '';
       if (prev && prev[k] && !['foot', 'topLen', 'pantsLen'].includes(k)) {
         const diff = Number(latest[k]) - Number(prev[k]);
-        if (Math.abs(diff) >= 0.1) delta = `<span class="${diff < 0 ? 'm-delta-good' : 'm-delta-bad'}">${diff > 0 ? '+' : ''}${diff.toFixed(1)}</span>`;
+        if (Math.abs(diff) >= 0.1) delta = `<span class="${diff < 0 ? 'm-delta-good' : 'm-delta-bad'} mono">${diff > 0 ? '+' : ''}${diff.toFixed(1)}</span>`;
       }
-      return `<span class="m-pill">${name} <strong>${latest[k]}</strong>${unit}${delta}</span>`;
+      return `<span class="m-pill">${name} <strong class="mono">${latest[k]}</strong>${unit}${delta}</span>`;
     }).join('');
-    const cycleNote = leftDays === 0 ? ' · 已满 7 天，可更新本周围度' : ` · 距下次每周测量还有 ${leftDays} 天`;
-    el.innerHTML = `<div class="muted small">最近测量：${esc(latest.date)}（共 ${list.length} 期${cycleNote}）</div><div class="measure-tags">${pills}</div>`;
+    const cycleNote = leftDays === 0 ? ' · 已满 7 天，可更新本周围度' : ` · 距下次测量还有 ${leftDays} 天`;
+    el.innerHTML = `<div class="muted small mono">最近测量：${esc(latest.date)}（共 ${list.length} 期${cycleNote}）</div><div class="measure-tags">${pills}</div>`;
   }
 
   function renderWeightChart(weights) {
     const wrap = document.getElementById('weightChartWrap');
     if (weights.length < 2) {
-      wrap.innerHTML = '<div class="muted small" style="padding:10px;text-align:center;">记录 2 次以上体重后自动生成趋势曲线</div>';
+      wrap.innerHTML = '<div class="muted small" style="padding:12px;text-align:center;">记录 2 次以上体重后自动生成趋势曲线</div>';
       return;
     }
     const recent = weights.slice(-10);
-    const W = 320, H = 108, padX = 24, padY = 20;
+    const W = 336, H = 136, padL = 36, padR = 16, padT = 20, padB = 24;
     const vals = recent.map((w) => Number(w.kg));
-    const minV = Math.min(...vals) - 1, maxV = Math.max(...vals) + 1;
+    const rawMin = Math.min(...vals);
+    const rawMax = Math.max(...vals);
+    const minV = Math.floor((rawMin - 0.6) * 2) / 2;
+    const maxV = Math.ceil((rawMax + 0.6) * 2) / 2;
     const range = Math.max(1, maxV - minV);
+    const midV = (minV + maxV) / 2;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+
+    const yOf = (v) => padT + plotH - ((v - minV) / range) * plotH;
     const pts = recent.map((w, i) => ({
-      x: padX + (i / (recent.length - 1)) * (W - padX * 2),
-      y: H - padY - ((Number(w.kg) - minV) / range) * (H - padY * 2),
+      x: padL + (i / (recent.length - 1)) * plotW,
+      y: yOf(Number(w.kg)),
       kg: Number(w.kg),
       date: w.date.slice(5)
     }));
-    const path = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-    const dots = pts.map((p) => `
-      <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4" fill="#10b981" stroke="#080c14" stroke-width="2" />
-      <text x="${p.x.toFixed(1)}" y="${(p.y - 8).toFixed(1)}" fill="#e2e8f0" font-size="10" text-anchor="middle">${p.kg.toFixed(1)}</text>
-      <text x="${p.x.toFixed(1)}" y="${H - 4}" fill="#8b9bb4" font-size="9" text-anchor="middle">${p.date}</text>
-    `).join('');
-    wrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="108" style="display:block;"><path d="${path}" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>${dots}</svg>`;
+
+    const gridLines = [maxV, midV, minV].map((v) => {
+      const y = yOf(v).toFixed(1);
+      return `
+        <line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(237,237,237,0.07)" stroke-dasharray="3 3" />
+        <text x="${padL - 6}" y="${(Number(y) + 3).toFixed(1)}" fill="#76767d" font-size="9.5" font-family="ui-monospace,Menlo,monospace" text-anchor="end">${v.toFixed(1)}</text>
+      `;
+    }).join('');
+
+    const linePath = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+    const areaPath = `${linePath} L${pts[pts.length - 1].x.toFixed(1)},${(padT + plotH).toFixed(1)} L${pts[0].x.toFixed(1)},${(padT + plotH).toFixed(1)} Z`;
+
+    const dots = pts.map((p, idx) => {
+      const isLast = idx === pts.length - 1;
+      const showLabel = isLast || idx === 0 || pts.length <= 6;
+      return `
+        ${isLast ? `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="7" fill="rgba(88,166,255,0.16)" />` : ''}
+        <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${isLast ? 3.5 : 2.5}" fill="#58a6ff" stroke="#0f1012" stroke-width="1.5" />
+        ${showLabel ? `<text x="${p.x.toFixed(1)}" y="${(p.y - 8).toFixed(1)}" fill="${isLast ? '#ededed' : '#a1a1a6'}" font-size="10" font-family="ui-monospace,Menlo,monospace" font-weight="${isLast ? 600 : 400}" text-anchor="middle">${p.kg.toFixed(1)}</text>` : ''}
+        <text x="${p.x.toFixed(1)}" y="${H - 6}" fill="#76767d" font-size="9" font-family="ui-monospace,Menlo,monospace" text-anchor="middle">${p.date}</text>
+      `;
+    }).join('');
+
+    wrap.innerHTML = `
+      <svg viewBox="0 0 ${W} ${H}" width="100%" height="136" style="display:block;">
+        <defs>
+          <linearGradient id="weightAreaGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#58a6ff" stop-opacity="0.16" />
+            <stop offset="100%" stop-color="#58a6ff" stop-opacity="0" />
+          </linearGradient>
+        </defs>
+        ${gridLines}
+        <path d="${areaPath}" fill="url(#weightAreaGrad)" />
+        <path d="${linePath}" fill="none" stroke="#58a6ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        ${dots}
+      </svg>
+    `;
   }
 
   function renderPinnedMemos() {
@@ -1039,10 +1101,10 @@
     document.getElementById('pinnedCount').textContent = `${activeCnt} 条待办`;
     document.getElementById('pinnedList').innerHTML = list.map((p) => `
       <div class="task-item ${p.done ? 'done' : ''}" data-pid="${esc(p.id)}">
-        <div class="check-box">${p.done ? '✓' : ''}</div>
+        <div class="check-box">${p.done ? ICO.check : ''}</div>
         <div class="task-text">${esc(p.title)}</div>
-        <button class="mini-icon" data-pedit="${esc(p.id)}" title="修改">✎</button>
-        <button class="task-del" data-pdel="${esc(p.id)}" title="删除">✕</button>
+        <button type="button" class="row-icon-btn" data-pedit="${esc(p.id)}" title="修改" aria-label="修改">${ICO.edit}</button>
+        <button type="button" class="row-icon-btn" data-pdel="${esc(p.id)}" title="删除" aria-label="删除">${ICO.x}</button>
       </div>
     `).join('') || '<div class="muted small">暂无置顶备忘</div>';
   }
@@ -1055,30 +1117,29 @@
     document.getElementById('inboxActiveCnt').textContent = activeItems.length;
     document.getElementById('inboxArchivedCnt').textContent = archivedItems.length;
 
-    // 微信式顺序：最新消息在最底下（待整理流按时间正序更像微信聊天！）
     const list = inboxFilter === 'archived' ? archivedItems.slice().reverse() : activeItems;
     const container = document.getElementById('inboxList');
     container.innerHTML = list.map((it) => {
       const isAi = it.role === 'ai';
       const photoHtml = it.photoPath
-        ? `<img class="bubble-photo" data-photo-path="${esc(it.photoPath)}" data-viewphoto="${esc(it.photoPath)}" data-viewcap="${esc(`${it.time || ''} · ${it.tag || '照片'}`)}" alt="打卡照片" />`
+        ? `<img class="bubble-photo" data-photo-path="${esc(it.photoPath)}" data-viewphoto="${esc(it.photoPath)}" data-viewcap="${esc(`${it.time || ''} · ${it.tag || '照片'}`)}" alt="记录照片" />`
         : '';
       return `
         <div class="bubble-wrap ${isAi ? 'ai' : 'user'}">
-          <div class="bubble-meta">
-            ${isAi ? `<strong>🤖 ${esc(it.author || 'AI')}</strong>` : `<span class="task-tag">${esc(it.tag || '给AI')}</span>`}
+          <div class="bubble-meta mono">
+            ${isAi ? `<strong>${esc(it.author || 'AI')}</strong>` : `<span class="task-tag">${esc(it.tag || '给AI')}</span>`}
             <span>${esc(it.time || '')}</span>
           </div>
           <div class="bubble">${esc(it.text || '')}${photoHtml}</div>
           <div class="bubble-actions">
-            <button class="mini-icon" data-incopy="${esc(it.id)}" title="复制">📋</button>
-            <button class="mini-icon amber" data-inpin="${esc(it.id)}" title="置顶到长期备忘">📌</button>
-            <button class="mini-icon green" data-inarch="${esc(it.id)}" title="${it.archived ? '移回待整理' : '归档'}">${it.archived ? '↩' : '✓'}</button>
-            <button class="task-del" data-indel="${esc(it.id)}" title="删除">✕</button>
+            <button type="button" class="row-icon-btn" data-incopy="${esc(it.id)}" title="复制" aria-label="复制">${ICO.copy}</button>
+            <button type="button" class="row-icon-btn" data-inpin="${esc(it.id)}" title="置顶到备忘" aria-label="置顶">${ICO.pin}</button>
+            <button type="button" class="row-icon-btn" data-inarch="${esc(it.id)}" title="${it.archived ? '移回待整理' : '归档'}" aria-label="归档">${it.archived ? ICO.undo : ICO.check}</button>
+            <button type="button" class="row-icon-btn" data-indel="${esc(it.id)}" title="删除" aria-label="删除">${ICO.x}</button>
           </div>
         </div>
       `;
-    }).join('') || `<div class="muted small" style="text-align:center;padding:24px 0;">${inboxFilter === 'archived' ? '暂无已入日记的归档记录' : '底部直接发碎碎念或点 📷 拍照打卡～'}</div>`;
+    }).join('') || `<div class="muted small" style="text-align:center;padding:24px 0;">${inboxFilter === 'archived' ? '暂无已入日记的归档记录' : '底部直接输入想法或拍照记录'}</div>`;
     hydratePrivatePhotos(container);
   }
 
@@ -1135,8 +1196,8 @@
       const gapText = prev ? `间隔 ${Math.max(0, diffDays(rec.date, prev.date))} 天` : '首次记录';
       return `
         <div class="habit-log-row">
-          <span>${esc(rec.date.slice(5))} ${esc(rec.time || '')} · ${gapText}</span>
-          <button type="button" class="task-del" data-rdel="${esc(rec.id)}" title="撤销">✕</button>
+          <span class="mono">${esc(rec.date.slice(5))} ${esc(rec.time || '')} · ${gapText}</span>
+          <button type="button" class="row-icon-btn" data-rdel="${esc(rec.id)}" title="撤销" aria-label="撤销">${ICO.x}</button>
         </div>
       `;
     }).join('') || '<div class="muted small">暂无记录，按健康节奏稳步来就行</div>';
@@ -1153,7 +1214,7 @@
     const checkedToday = hand.lastCheckDate === logicalTodayStr();
     const checkBtn = document.getElementById('btnHandDailyCheck');
     checkBtn.classList.toggle('done', checkedToday);
-    document.getElementById('handCheckIcon').textContent = checkedToday ? '✅' : '⬜';
+    document.getElementById('handCheckIcon').innerHTML = checkedToday ? ICO.check : '';
 
     const photos = (hand.photos || []).slice().reverse();
     const cycleEl = document.getElementById('handPhotoCycleText');
@@ -1164,16 +1225,16 @@
       const passed = Math.max(0, diffDays(today, lastPhotoDate));
       const left = Math.max(0, 7 - passed);
       cycleEl.textContent = left === 0
-        ? `📸 距上次手部对比已满 ${passed} 天，今天正好拍一张本周对比！`
+        ? `距上次手部对比已满 ${passed} 天，今天可拍一张本周对比`
         : `上次对比：${lastPhotoDate}（距下次每周对比还剩 ${left} 天）`;
     }
 
     const strip = document.getElementById('handPhotoStrip');
     strip.innerHTML = photos.map((p) => `
       <div class="photo-card" data-viewphoto="${esc(p.photoPath)}" data-viewcap="${esc(`${p.date} ${p.time || ''} · 手部养护第 ${p.dayNum || '?'} 天`)}">
-        <button type="button" class="photo-del-btn" data-hphotodel="${esc(p.id)}" title="删除照片">✕</button>
+        <button type="button" class="photo-del-btn" data-hphotodel="${esc(p.id)}" title="删除照片" aria-label="删除照片">${ICO.x}</button>
         <img data-photo-path="${esc(p.photoPath)}" alt="手部养护记录" />
-        <div class="photo-cap">${esc(p.date.slice(5))} · D${p.dayNum || '?'}</div>
+        <div class="photo-cap mono">${esc(p.date.slice(5))} · D${p.dayNum || '?'}</div>
       </div>
     `).join('');
     hydratePrivatePhotos(strip);
@@ -1184,21 +1245,21 @@
     document.getElementById('bodyRemindPill')?.classList.toggle('hidden', !bodyDue);
     const bodyCycleEl = document.getElementById('bodyPhotoCycleText');
     if (!bPhotos.length) {
-      bodyCycleEl.textContent = '还没拍基准照，先在同一光线下拍一张记录起点，之后每 7 天提醒一次对比（仅私密抽屉可见）';
+      bodyCycleEl.textContent = '还没拍基准照，先在同一光线下拍一张记录起点，之后每 7 天提醒对比';
     } else {
       const lastBDate = bPhotos[0].date;
       const passedB = Math.max(0, diffDays(today, lastBDate));
       const leftB = Math.max(0, 7 - passedB);
       bodyCycleEl.textContent = leftB === 0
-        ? `📸 距上次状态照已满 ${passedB} 天，今天正好拍一张记录本周变化！`
+        ? `距上次状态照已满 ${passedB} 天，今天可拍一张记录本周变化`
         : `上次记录：${lastBDate}（距下次每周对比还剩 ${leftB} 天）`;
     }
     const bStrip = document.getElementById('bodyPhotoStrip');
     bStrip.innerHTML = bPhotos.map((p) => `
       <div class="photo-card" data-viewphoto="${esc(p.photoPath)}" data-viewcap="${esc(`${p.date} ${p.time || ''} · ${p.angle || '正面'}${p.weightKg ? ` · ${p.weightKg}kg` : ''}`)}">
-        <button type="button" class="photo-del-btn" data-bphotodel="${esc(p.id)}" title="删除照片">✕</button>
+        <button type="button" class="photo-del-btn" data-bphotodel="${esc(p.id)}" title="删除照片" aria-label="删除照片">${ICO.x}</button>
         <img data-photo-path="${esc(p.photoPath)}" alt="身材状态记录" />
-        <div class="photo-cap">${esc(p.date.slice(5))} ${esc(p.angle || '正面')}</div>
+        <div class="photo-cap mono">${esc(p.date.slice(5))} ${esc(p.angle || '正面')}</div>
       </div>
     `).join('');
     hydratePrivatePhotos(bStrip);
@@ -1265,7 +1326,7 @@
     // 今日：作息展开、今日结算、任务、红线
     document.getElementById('btnToggleSchedule').addEventListener('click', (e) => {
       const hidden = document.getElementById('scheduleDrawer').classList.toggle('hidden');
-      e.target.textContent = hidden ? '全天作息 ▾' : '收起作息 ▴';
+      e.target.textContent = hidden ? '全天作息' : '收起作息';
     });
 
     document.getElementById('btnCheckinDay').addEventListener('click', () => {
@@ -1280,7 +1341,7 @@
       state.streak.history.push({ date: lToday, pct: pr.pct });
       saveLocalState();
       renderScoreCard();
-      showToast(`🔥 结算成功！连续守约 ${state.streak.currentDays} 天`);
+      showToast(`结算完成，连续守约 ${state.streak.currentDays} 天`);
     });
 
     document.getElementById('btnOpenTaskSheet').addEventListener('click', () => openSheet('sheetTask'));
@@ -1294,11 +1355,11 @@
       closeSheet('sheetTask');
       saveLocalState();
       renderTasks();
-      showToast('✅ 已添加今日任务');
+      showToast('已添加今日任务');
     });
 
     document.getElementById('taskList').addEventListener('click', (e) => {
-      const editId = e.target.dataset.edit;
+      const editId = e.target.closest('[data-edit]')?.dataset.edit;
       if (editId) {
         const t = state.tasks.find((x) => x.id === editId);
         if (t) {
@@ -1307,7 +1368,7 @@
         }
         return;
       }
-      const delId = e.target.dataset.del;
+      const delId = e.target.closest('[data-del]')?.dataset.del;
       if (delId) { state.tasks = state.tasks.filter((t) => t.id !== delId); saveLocalState(); renderTasks(); return; }
       const row = e.target.closest('.task-item');
       if (!row) return;
@@ -1348,7 +1409,7 @@
       if (expense) {
         editingExpId = expense.id;
         editingExpPhotoPath = expense.photoPath || null;
-        document.getElementById('expSheetTitle').textContent = '✎ 修改支出 / 补传照片';
+        document.getElementById('expSheetTitle').textContent = '修改支出 / 补传照片';
         document.getElementById('btnSubmitExpense').textContent = '保存修改';
         document.getElementById('expAmount').value = expense.amount;
         document.getElementById('expLabel').value = expense.label;
@@ -1356,7 +1417,7 @@
         if (editingExpPhotoPath) {
           const img = document.getElementById('expPhotoPreviewImg');
           img.dataset.photoPath = editingExpPhotoPath;
-          document.getElementById('expPhotoInfo').textContent = '已附照片（点右侧 ✕ 可移除重拍）';
+          document.getElementById('expPhotoInfo').textContent = '已附照片，点右侧移除重拍';
           const bar = document.getElementById('expPhotoPreviewBar');
           bar.classList.remove('hidden');
           document.getElementById('expPhotoPicker').classList.add('hidden');
@@ -1364,7 +1425,7 @@
         }
       } else {
         editingExpId = null;
-        document.getElementById('expSheetTitle').textContent = '💸 记一笔支出';
+        document.getElementById('expSheetTitle').textContent = '记一笔支出';
         document.getElementById('btnSubmitExpense').textContent = '确认记账';
         document.getElementById('expAmount').value = '';
         document.getElementById('expLabel').value = '';
@@ -1390,7 +1451,7 @@
         document.getElementById('expPhotoPreviewBar').classList.remove('hidden');
         document.getElementById('expPhotoPicker').classList.add('hidden');
       } catch (err) {
-        showToast(`⚠️ 图片处理失败：${err.message}`);
+        showToast(`图片处理失败：${err.message}`);
       }
     });
 
@@ -1408,7 +1469,7 @@
       try {
         let photoPath = editingExpPhotoPath || null;
         if (pendingExpPhoto) {
-          showToast('📷 正在私密上传照片...');
+          showToast('正在私密上传照片');
           photoPath = await uploadPhotoToPrivateRepo(
             pendingExpPhoto.base64,
             pendingExpPhoto.dataUrl,
@@ -1428,7 +1489,7 @@
 
             const mpIdx = (state.fitness.mealPhotos || []).findIndex((p) => p.expenseId === rec.id);
             if (cat === '餐饮' && photoPath) {
-              const mpNote = `${label} (¥${amt.toFixed(1)})`;
+              const mpNote = `${label} (¥${amt.toFixed(2)})`;
               if (mpIdx >= 0) {
                 state.fitness.mealPhotos[mpIdx].photoPath = photoPath;
                 state.fitness.mealPhotos[mpIdx].note = mpNote;
@@ -1448,7 +1509,7 @@
             saveLocalState();
             renderWallet();
             renderFitness();
-            showToast(photoPath ? '✅ 已更新记录并同步照片' : '✅ 支出记录已修改');
+            showToast(photoPath ? '已更新记录并同步照片' : '支出记录已修改');
           }
         } else {
           addExpense(amt, label, cat, photoPath);
@@ -1459,7 +1520,7 @@
         document.getElementById('expLabel').value = '';
         closeSheet('sheetExpense');
       } catch (err) {
-        showToast(`⚠️ ${err.message}`);
+        showToast(`操作失败：${err.message}`);
       } finally {
         submitBtn.disabled = false;
       }
@@ -1480,12 +1541,12 @@
       closeSheet('incomeModal');
       saveLocalState();
       renderWallet();
-      showToast(`💵 已入账 +¥${amt.toFixed(2)}`);
+      showToast(`已入账 +¥${amt.toFixed(2)}`);
     });
 
     document.getElementById('btnOpenBudgetSheet').addEventListener('click', () => {
       document.getElementById('cfgDailyLimit').value = state.finance.dailyLimit || 33;
-      document.getElementById('cfgWeekBudget').value = state.finance.weeklyBudget || 203.68;
+      document.getElementById('cfgWeekBudget').value = state.finance.weeklyBudget || 200;
       document.getElementById('cfgWeekIncome').value = state.finance.weeklyIncome || 368;
       document.getElementById('cfgClimbTarget').value = state.fitness.weeklyClimbTarget || 3;
       document.getElementById('cfgDailyKcal').value = state.fitness.dailyCalorieTarget || 1750;
@@ -1501,7 +1562,7 @@
       closeSheet('sheetBudget');
       saveLocalState();
       renderAll();
-      showToast('✅ 预算与目标已更新');
+      showToast('预算与目标已更新');
     });
 
     document.getElementById('btnCalibrateBal').addEventListener('click', () => {
@@ -1513,7 +1574,7 @@
       const realBal = parseFloat(raw);
       if (Number.isNaN(realBal) || realBal < 0) { showToast('请输入有效金额'); return; }
       const diff = Number((realBal - curRemain).toFixed(2));
-      if (Math.abs(diff) < 0.01) { showToast('✅ 余额本来就分毫不差'); return; }
+      if (Math.abs(diff) < 0.01) { showToast('余额已对齐，无需调整'); return; }
       if (diff > 0) {
         fin.incomes.push({ id: `inc-${Date.now()}`, date: todayStr(), time: nowTimeStr(), amount: diff, label: '余额校准（转回/余钱）', target: 'budget' });
         fin.weeklyBudget = Number((Number(fin.weeklyBudget || 0) + diff).toFixed(2));
@@ -1522,7 +1583,7 @@
       }
       saveLocalState();
       renderWallet();
-      showToast(`✅ 余额已校准为 ¥${realBal.toFixed(2)}`);
+      showToast(`余额已校准为 ¥${realBal.toFixed(2)}`);
     });
 
     document.getElementById('btnNewWeek').addEventListener('click', () => {
@@ -1533,7 +1594,7 @@
       const weeklySubReserve = Number((activeSubMonthly / 4).toFixed(2));
       const nextIncome = Number(fin.weeklyIncome || 368);
       const nextBudget = Number((nextIncome - weeklySubReserve).toFixed(2));
-      if (!confirm(`开启新一周结算确认：\n1. 上周剩余 ¥${remain.toFixed(2)} ${remain > 0 ? '自动存入心愿/AI基金池' : ''}\n2. 流水归档至本月，运动打卡重置\n3. 新一周按 ¥${nextIncome} - 订阅预留 ¥${weeklySubReserve} = ¥${nextBudget} 开启`)) return;
+      if (!confirm(`开启新一周结算确认：\n1. 上周剩余 ¥${remain.toFixed(2)} ${remain > 0 ? '自动存入心愿基金池' : ''}\n2. 流水归档至本月，运动打卡重置\n3. 新一周按 ¥${nextIncome} - 订阅预留 ¥${weeklySubReserve} = ¥${nextBudget} 开启`)) return;
 
       (fin.expenses || []).forEach((e) => {
         const mk = monthKey(e.date);
@@ -1551,7 +1612,7 @@
       state.fitness.weekStart = todayStr();
       saveLocalState();
       renderAll();
-      showToast('🎉 新一周开启成功，结余已进心愿池！');
+      showToast('新一周已开启，结余已转入基金池');
     });
 
     // 心愿清单操作
@@ -1569,24 +1630,24 @@
       closeSheet('sheetWish');
       saveLocalState();
       renderWallet();
-      showToast('🎁 已加入心愿储蓄清单');
+      showToast('已加入心愿清单');
     });
 
     document.getElementById('wishList').addEventListener('click', (e) => {
-      const buyId = e.target.dataset.wishbuy;
+      const buyId = e.target.closest('[data-wishbuy]')?.dataset.wishbuy;
       if (buyId) {
         const w = state.finance.wishlist.find((x) => x.id === buyId);
         if (w && !w.done) {
-          if (!confirm(`确认从心愿基金池扣除 ¥${w.price}，拿下「${w.name}」吗？`)) return;
+          if (!confirm(`确认从心愿基金池扣除 ¥${w.price}，解锁「${w.name}」吗？`)) return;
           state.finance.savingsPool = Math.max(0, Number((Number(state.finance.savingsPool || 0) - Number(w.price)).toFixed(2)));
           w.done = true;
           saveLocalState();
           renderWallet();
-          showToast(`🎉 恭喜解锁心愿：${w.name}！`);
+          showToast(`已解锁心愿：${w.name}`);
         }
         return;
       }
-      const delId = e.target.dataset.wishdel;
+      const delId = e.target.closest('[data-wishdel]')?.dataset.wishdel;
       if (delId) {
         state.finance.wishlist = state.finance.wishlist.filter((x) => x.id !== delId);
         saveLocalState();
@@ -1609,20 +1670,20 @@
       closeSheet('sheetSub');
       saveLocalState();
       renderWallet();
-      showToast('📅 已添加月度订阅');
+      showToast('已添加月度订阅');
     });
 
     document.getElementById('subList').addEventListener('click', (e) => {
-      const tid = e.target.closest('[data-subtoggle]')?.dataset.subtoggle;
-      if (tid) { const s = state.finance.subscriptions.find((x) => x.id === tid); if (s) { s.active = !s.active; saveLocalState(); renderWallet(); } return; }
-      const eid = e.target.dataset.subedit;
+      const eid = e.target.closest('[data-subedit]')?.dataset.subedit;
       if (eid) {
         const s = state.finance.subscriptions.find((x) => x.id === eid);
         if (s) { const v = parseFloat(prompt(`修改「${s.name}」月费 (¥/月)：`, s.monthlyCny)); if (!Number.isNaN(v) && v >= 0) { s.monthlyCny = v; saveLocalState(); renderWallet(); } }
         return;
       }
-      const did = e.target.dataset.subdel;
-      if (did) { state.finance.subscriptions = state.finance.subscriptions.filter((x) => x.id !== did); saveLocalState(); renderWallet(); }
+      const did = e.target.closest('[data-subdel]')?.dataset.subdel;
+      if (did) { state.finance.subscriptions = state.finance.subscriptions.filter((x) => x.id !== did); saveLocalState(); renderWallet(); return; }
+      const tid = e.target.closest('[data-subtoggle]')?.dataset.subtoggle;
+      if (tid) { const s = state.finance.subscriptions.find((x) => x.id === tid); if (s) { s.active = !s.active; saveLocalState(); renderWallet(); } }
     });
 
     // 负债与流水
@@ -1635,7 +1696,7 @@
     });
     document.getElementById('btnClearAllDebts').addEventListener('click', () => {
       (state.finance.debts || []).forEach((d) => { d.paid = true; });
-      saveLocalState(); renderWallet(); showToast('🎉 负债已全部清零');
+      saveLocalState(); renderWallet(); showToast('负债已全部清零');
     });
 
     document.getElementById('walletFilterTabs').addEventListener('click', (e) => {
@@ -1647,7 +1708,7 @@
     });
 
     document.getElementById('expenseList').addEventListener('click', (e) => {
-      const incId = e.target.dataset.incdel;
+      const incId = e.target.closest('[data-incdel]')?.dataset.incdel;
       if (incId) {
         const rec = state.finance.incomes.find((x) => x.id === incId);
         if (rec) {
@@ -1658,13 +1719,13 @@
         }
         return;
       }
-      const editId = e.target.dataset.expedit;
+      const editId = e.target.closest('[data-expedit]')?.dataset.expedit;
       if (editId) {
         const rec = state.finance.expenses.find((x) => x.id === editId);
         if (rec) openExpenseSheet({ expense: rec });
         return;
       }
-      const id = e.target.dataset.expdel;
+      const id = e.target.closest('[data-expdel]')?.dataset.expdel;
       if (id) {
         state.finance.expenses = state.finance.expenses.filter((x) => x.id !== id);
         state.fitness.mealPhotos = (state.fitness.mealPhotos || []).filter((p) => p.expenseId !== id);
@@ -1686,7 +1747,7 @@
       closeSheet('sheetWeight');
       saveLocalState();
       renderFitness();
-      showToast(`⚖️ 今日体重 ${kg.toFixed(1)} kg 已记录`);
+      showToast(`今日体重 ${kg.toFixed(1)} kg 已记录`);
     });
 
     document.getElementById('inputMealPhoto').addEventListener('change', async (e) => {
@@ -1694,36 +1755,36 @@
       e.target.value = '';
       if (!file) return;
       try {
-        showToast('📷 正在压缩并私密上传餐盘照...');
+        showToast('正在压缩并私密上传餐盘照');
         const { base64, dataUrl, kb } = await compressImageFile(file);
         const photoPath = await uploadPhotoToPrivateRepo(base64, dataUrl, 'meal');
-        const note = prompt(`照片已压缩至 ${kb} KB！顺手给这顿饭标个简短说明（可直接点确定跳过）：`, '食堂餐盘') ?? '食堂餐盘';
+        const note = prompt(`照片已压缩至 ${kb} KB，给这顿饭标个简短说明（可点确定跳过）：`, '食堂餐盘') ?? '食堂餐盘';
         state.fitness.mealPhotos.push({ id: `mp-${Date.now()}`, date: todayStr(), time: nowTimeStr(), photoPath, note });
         saveLocalState();
         renderFitness();
-        showToast(`✅ 餐盘照已存私有仓（${kb} KB），AI 随时可看图分析！`);
+        showToast(`餐盘照已存私有仓（${kb} KB）`);
       } catch (err) {
-        showToast(`⚠️ 拍照上传失败：${err.message}`);
+        showToast(`上传失败：${err.message}`);
       }
     });
 
     const workoutHints = {
-      '健身房爬坡': '如：坡12 速4.5',
-      '跳绳': '如：1500个 分组',
-      '上肢核心力量': '如：推胸+下拉+平板',
-      '快走': '如：操场5公里'
+      '健身房爬坡': '坡12 速4.4',
+      '跳绳': '1500个 分组',
+      '上肢核心力量': '推胸+下拉+平板',
+      '快走': '操场5公里'
     };
     document.getElementById('btnTogglePlan')?.addEventListener('click', (e) => {
       const hidden = document.getElementById('trainingPlanDrawer').classList.toggle('hidden');
-      e.target.textContent = hidden ? '训练计划 ▾' : '收起计划 ▴';
+      e.target.textContent = hidden ? '训练计划' : '收起计划';
     });
     document.getElementById('trainingPlanDrawer')?.addEventListener('click', (e) => {
-      const stNum = parseInt(e.target.dataset.setstage, 10);
+      const stNum = parseInt(e.target.closest('[data-setstage]')?.dataset.setstage, 10);
       if (!stNum) return;
       state.fitness.trainingPlan.activeStage = stNum;
       saveLocalState();
       renderTrainingPlan();
-      showToast(`✅ 已切换到阶段 ${stNum} 训练计划`);
+      showToast(`已切换到阶段 ${stNum}`);
     });
 
     document.getElementById('btnOpenWorkoutSheet').addEventListener('click', () => openSheet('sheetWorkout'));
@@ -1744,11 +1805,11 @@
       closeSheet('sheetWorkout');
       saveLocalState();
       renderFitness();
-      showToast(`🔥 ${selectedWorkoutType} ${mins}min 打卡成功`);
+      showToast(`${selectedWorkoutType} ${mins}min 已打卡`);
     });
 
     document.getElementById('climbLog').addEventListener('click', (e) => {
-      const id = e.target.dataset.wdel;
+      const id = e.target.closest('[data-wdel]')?.dataset.wdel;
       if (id) { state.fitness.workouts = state.fitness.workouts.filter((w) => w.id !== id); saveLocalState(); renderFitness(); }
     });
 
@@ -1774,14 +1835,14 @@
       closeSheet('sheetMeasure');
       saveLocalState();
       renderMeasurements();
-      showToast('📏 身体围度已同步给 AI');
+      showToast('身体围度已保存并同步');
     });
 
-    // 速记 Tab：顶部置顶条展开/新增、微信式底部输入栏 + 选图拍照 + 气泡操作
+    // 速记 Tab
     document.getElementById('btnTogglePinnedBar').addEventListener('click', (e) => {
-      if (e.target.id === 'btnOpenPinnedSheet') return;
+      if (e.target.closest('#btnOpenPinnedSheet')) return;
       const hidden = document.getElementById('pinnedDrawer').classList.toggle('hidden');
-      document.getElementById('pinnedChevron').textContent = hidden ? '展开 ▾' : '收起 ▴';
+      document.getElementById('pinnedChevron').textContent = hidden ? '展开' : '收起';
     });
     document.getElementById('btnOpenPinnedSheet').addEventListener('click', (e) => { e.stopPropagation(); openSheet('sheetPinned'); });
     document.getElementById('formAddPinned').addEventListener('submit', (e) => {
@@ -1793,11 +1854,11 @@
       closeSheet('sheetPinned');
       saveLocalState();
       renderPinnedMemos();
-      showToast('📌 已置顶长期备忘');
+      showToast('已置顶长期备忘');
     });
 
     document.getElementById('pinnedList').addEventListener('click', (e) => {
-      const editId = e.target.dataset.pedit;
+      const editId = e.target.closest('[data-pedit]')?.dataset.pedit;
       if (editId) {
         const p = state.pinnedMemos.find((x) => x.id === editId);
         if (p) {
@@ -1806,7 +1867,7 @@
         }
         return;
       }
-      const delId = e.target.dataset.pdel;
+      const delId = e.target.closest('[data-pdel]')?.dataset.pdel;
       if (delId) { state.pinnedMemos = state.pinnedMemos.filter((p) => p.id !== delId); saveLocalState(); renderPinnedMemos(); return; }
       const row = e.target.closest('.task-item');
       if (!row) return;
@@ -1834,7 +1895,7 @@
         document.getElementById('pendingPhotoInfo').textContent = `照片已压至 ${pendingChatPhoto.kb} KB，点发送即私密上传`;
         document.getElementById('pendingPhotoBar').classList.remove('hidden');
       } catch (err) {
-        showToast(`⚠️ 图片处理失败：${err.message}`);
+        showToast(`图片处理失败：${err.message}`);
       }
     });
 
@@ -1850,10 +1911,10 @@
       let photoPath = null;
       if (pendingChatPhoto) {
         try {
-          showToast('📷 正在私密上传照片...');
+          showToast('正在私密上传照片');
           photoPath = await uploadPhotoToPrivateRepo(pendingChatPhoto.base64, pendingChatPhoto.dataUrl, 'chat');
         } catch (err) {
-          showToast(`⚠️ ${err.message}`);
+          showToast(`上传失败：${err.message}`);
           return;
         }
       }
@@ -1863,11 +1924,11 @@
         time: `${todayStr()} ${nowTimeStr()}`,
         tag: document.getElementById('inboxTag').value,
         archived: false,
-        text: text || '📷 拍照打卡',
+        text: text || '拍照记录',
         ...(photoPath ? { photoPath } : {})
       });
       inboxInput.value = '';
-      inboxInput.style.height = '38px';
+      inboxInput.style.height = '36px';
       pendingChatPhoto = null;
       document.getElementById('pendingPhotoBar').classList.add('hidden');
       saveLocalState();
@@ -1884,28 +1945,28 @@
     });
 
     document.getElementById('inboxList').addEventListener('click', (e) => {
-      const copyId = e.target.dataset.incopy;
+      const copyId = e.target.closest('[data-incopy]')?.dataset.incopy;
       if (copyId) {
         const it = state.inbox.find((x) => x.id === copyId);
-        if (it && navigator.clipboard) navigator.clipboard.writeText(it.text).then(() => showToast('📋 已复制')).catch(() => {});
+        if (it && navigator.clipboard) navigator.clipboard.writeText(it.text).then(() => showToast('已复制')).catch(() => {});
         return;
       }
-      const pinId = e.target.dataset.inpin;
+      const pinId = e.target.closest('[data-inpin]')?.dataset.inpin;
       if (pinId) {
         const it = state.inbox.find((x) => x.id === pinId);
         if (it) {
           state.pinnedMemos.unshift({ id: `pm-${Date.now()}`, title: it.text.slice(0, 200), done: false, createdAt: todayStr() });
-          saveLocalState(); renderPinnedMemos(); showToast('📌 已复制为置顶备忘');
+          saveLocalState(); renderPinnedMemos(); showToast('已复制为置顶备忘');
         }
         return;
       }
-      const archId = e.target.dataset.inarch;
+      const archId = e.target.closest('[data-inarch]')?.dataset.inarch;
       if (archId) {
         const it = state.inbox.find((x) => x.id === archId);
-        if (it) { it.archived = !it.archived; saveLocalState(); renderInbox(); showToast(it.archived ? '✅ 已归档' : '↩ 已移回待整理'); }
+        if (it) { it.archived = !it.archived; saveLocalState(); renderInbox(); showToast(it.archived ? '已归档' : '已移回待整理'); }
         return;
       }
-      const delId = e.target.dataset.indel;
+      const delId = e.target.closest('[data-indel]')?.dataset.indel;
       if (delId) { state.inbox = state.inbox.filter((x) => x.id !== delId); saveLocalState(); renderInbox(); }
     });
 
@@ -1913,7 +1974,7 @@
     document.getElementById('btnMigrateRepo').addEventListener('click', async () => {
       saveCfg({ ...cfg, repo: 'zuoge-os-data', path: 'state.json' });
       localStorage.removeItem(SHA_KEY); remoteSha = ''; isDirty = false; localStorage.setItem(DIRTY_KEY, '0');
-      showToast('🚀 已切换至 zuoge-os-data');
+      showToast('已切换至 zuoge-os-data');
       await pullFromGitHub(false);
     });
 
@@ -1949,7 +2010,7 @@
     });
 
     document.getElementById('appVersion')?.addEventListener('click', async () => {
-      showToast('🔄 正在强制拉取最新前端...');
+      showToast('正在强制拉取最新前端');
       try {
         if ('caches' in window) {
           const keys = await caches.keys();
@@ -1997,7 +2058,7 @@
       state.personalHabits.rhythm.weeklyLimit = val;
       saveLocalState();
       renderPrivateHabits();
-      showToast(`✅ 每周建议额度已设为 ${val} 次`);
+      showToast(`每周建议额度已设为 ${val} 次`);
     });
 
     document.getElementById('btnLogRhythm')?.addEventListener('click', () => {
@@ -2008,11 +2069,11 @@
       });
       saveLocalState();
       renderPrivateHabits();
-      showToast('✅ 已记录，早点休息保住明天状态');
+      showToast('已记录，早点休息保住明天状态');
     });
 
     document.getElementById('rhythmLogList')?.addEventListener('click', (e) => {
-      const id = e.target.dataset.rdel;
+      const id = e.target.closest('[data-rdel]')?.dataset.rdel;
       if (!id) return;
       state.personalHabits.rhythm.logs = state.personalHabits.rhythm.logs.filter((x) => x.id !== id);
       saveLocalState();
@@ -2026,7 +2087,7 @@
       hand.lastCheckDate = hand.lastCheckDate === lToday ? '' : lToday;
       saveLocalState();
       renderPrivateHabits();
-      if (hand.lastCheckDate === lToday) showToast('✨ 今日手部养护已打卡');
+      if (hand.lastCheckDate === lToday) showToast('今日手部养护已打卡');
     });
 
     document.getElementById('inputHandPhoto')?.addEventListener('change', async (e) => {
@@ -2034,7 +2095,7 @@
       e.target.value = '';
       if (!file) return;
       try {
-        showToast('📷 正在私密上传对比照...');
+        showToast('正在私密上传对比照');
         const { base64, dataUrl, kb } = await compressImageFile(file);
         const photoPath = await uploadPhotoToPrivateRepo(base64, dataUrl, 'hand');
         const hand = state.personalHabits.handCare;
@@ -2048,14 +2109,14 @@
         });
         saveLocalState();
         renderPrivateHabits();
-        showToast(`✅ 对比照已存私有仓（${kb} KB，仅私密抽屉可见）`);
+        showToast(`对比照已存私有仓（${kb} KB）`);
       } catch (err) {
-        showToast(`⚠️ 上传失败：${err.message}`);
+        showToast(`上传失败：${err.message}`);
       }
     });
 
     document.getElementById('handPhotoStrip')?.addEventListener('click', (e) => {
-      const delId = e.target.dataset.hphotodel;
+      const delId = e.target.closest('[data-hphotodel]')?.dataset.hphotodel;
       if (!delId) return;
       e.stopPropagation();
       state.personalHabits.handCare.photos = state.personalHabits.handCare.photos.filter((p) => p.id !== delId);
@@ -2073,7 +2134,7 @@
       hand.resetCount = Number(hand.resetCount || 0) + 1;
       saveLocalState();
       renderPrivateHabits();
-      showToast('↺ 已重新起算，补涂护甲继续稳住');
+      showToast('已重新起算，补涂护甲继续稳住');
     });
 
     document.getElementById('bodyAngleTabs')?.addEventListener('click', (e) => {
@@ -2088,7 +2149,7 @@
       e.target.value = '';
       if (!file) return;
       try {
-        showToast('📷 正在私密上传身材状态照...');
+        showToast('正在私密上传身材状态照');
         const { base64, dataUrl, kb } = await compressImageFile(file);
         const photoPath = await uploadPhotoToPrivateRepo(base64, dataUrl, 'body');
         const weights = (state.fitness?.weights || []).slice().sort((a, b) => a.date.localeCompare(b.date));
@@ -2103,14 +2164,14 @@
         });
         saveLocalState();
         renderPrivateHabits();
-        showToast(`✅ 状态照已存私有仓（${kb} KB，仅私密抽屉可见）`);
+        showToast(`状态照已存私有仓（${kb} KB）`);
       } catch (err) {
-        showToast(`⚠️ 上传失败：${err.message}`);
+        showToast(`上传失败：${err.message}`);
       }
     });
 
     document.getElementById('bodyPhotoStrip')?.addEventListener('click', (e) => {
-      const delId = e.target.dataset.bphotodel;
+      const delId = e.target.closest('[data-bphotodel]')?.dataset.bphotodel;
       if (!delId) return;
       e.stopPropagation();
       state.personalHabits.bodyCheck.photos = state.personalHabits.bodyCheck.photos.filter((p) => p.id !== delId);
@@ -2145,13 +2206,13 @@
         date: dStr,
         time: tStr,
         photoPath,
-        note: `${label} (¥${amount.toFixed(1)})`
+        note: `${label} (¥${amount.toFixed(2)})`
       });
     }
     saveLocalState();
     renderWallet();
-    renderFitness(); // 同步刷新减脂页今日三餐联动、餐盘墙与 14 天日历
-    showToast(photoPath ? `💰📷 已记账并打卡：${label} -¥${amount.toFixed(2)}` : `💰 已记账：${label} -¥${amount.toFixed(2)}`);
+    renderFitness();
+    showToast(photoPath ? `已记账并打卡：${label} -¥${amount.toFixed(2)}` : `已记账：${label} -¥${amount.toFixed(2)}`);
   }
 
   function syncTopbarHeight() {

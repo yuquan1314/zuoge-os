@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-Hans">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#080C14" />
+  <meta name="theme-color" content="#0f1012" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="佐哥 OS" />
@@ -11,118 +11,126 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=4.7" />
+  <link rel="stylesheet" href="./styles.css?v=5.0" />
 </head>
 <body>
-  <div class="bg-glow" aria-hidden="true"></div>
-
   <!-- 顶部栏 -->
   <header class="topbar">
     <div class="brand">
-      <div class="brand-badge" id="brandBadge">Z<span class="badge-dot hidden" id="privateRemindDot"></span></div>
-      <div>
-        <div class="brand-title">佐哥 OS <button type="button" class="ver-tag" id="appVersion" title="点此强制检查并更新前端版本">V4.7</button></div>
-        <div class="brand-sub" id="headerDate">加载中...</div>
+      <div class="brand-badge" id="brandBadge" aria-label="佐哥 OS">
+        Z<span class="badge-dot hidden" id="privateRemindDot"></span>
+      </div>
+      <div class="brand-meta">
+        <div class="brand-title">
+          <span>佐哥 OS</span>
+          <button type="button" class="ver-tag mono" id="appVersion" title="点击检查并强制更新前端版本">V5.0</button>
+        </div>
+        <div class="brand-sub mono" id="headerDate">加载中</div>
       </div>
     </div>
     <div class="topbar-actions">
-      <button class="sync-pill" id="btnSync" title="点击立即同步">
+      <button type="button" class="sync-pill" id="btnSync" title="点击立即同步">
         <span class="dot" id="syncDot"></span>
         <span id="syncText">未连接</span>
       </button>
-      <button class="icon-btn" id="btnSettings" aria-label="设置">⚙️</button>
+      <button type="button" class="icon-btn" id="btnSettings" aria-label="设置">
+        <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
     </div>
   </header>
 
   <!-- 提示横幅 -->
-  <div class="demo-banner hidden" id="demoBanner">
-    <span>本地演示模式 · 点右侧连接你的 GitHub 私有数据仓</span>
-    <button class="btn-mini" id="btnBannerConfig">去连接</button>
+  <div class="notice-banner notice-warn hidden" id="demoBanner">
+    <span>本地演示模式 · 连接私有数据仓后启用同步</span>
+    <button type="button" class="btn-mini" id="btnBannerConfig">去连接</button>
   </div>
-  <div class="migrate-banner hidden" id="migrateBanner">
-    <span>🚀 已升级独立私有仓 <code>zuoge-os-data</code>，点此一键切仓</span>
-    <button class="btn-mini btn-mini-blue" id="btnMigrateRepo">一键切换</button>
+  <div class="notice-banner notice-accent hidden" id="migrateBanner">
+    <span>已升级独立私有仓 <code>zuoge-os-data</code></span>
+    <button type="button" class="btn-mini btn-mini-accent" id="btnMigrateRepo">一键切换</button>
   </div>
-  <div class="demo-banner hidden" id="tokenExpireBanner">
-    <span id="tokenExpireText">Token 即将到期，记得续期</span>
-    <button class="btn-mini" id="btnRenewConfig">去更新</button>
+  <div class="notice-banner notice-warn hidden" id="tokenExpireBanner">
+    <span id="tokenExpireText">Token 即将到期</span>
+    <button type="button" class="btn-mini" id="btnRenewConfig">去更新</button>
   </div>
 
   <!-- 主内容区 -->
   <main class="main-container" id="mainContainer">
     <!-- ==================== TAB 1: 今日 ==================== -->
     <section class="tab-panel active" id="tab-today">
-      <!-- 此刻该干嘛 -->
+      <!-- 此刻时段 -->
       <div class="card hero-card" id="nowCard">
         <div class="hero-top">
-          <span class="pill" id="nowBadge">● 此刻</span>
-          <span class="hero-clock" id="liveClock">--:--</span>
+          <span class="slot-meta mono" id="nowBadge"><span class="live-dot"></span>此刻</span>
+          <span class="hero-clock mono" id="liveClock">--:--</span>
         </div>
-        <h2 class="hero-title" id="nowTitle">加载今日时间轴...</h2>
+        <h2 class="hero-title" id="nowTitle">加载今日时间轴</h2>
         <div class="hero-loc" id="nowLocation"></div>
         <div class="hero-rule" id="nowRule"></div>
         <div class="hero-footer">
           <span class="next-slot" id="nextSlotText">下一时段：--</span>
-          <button class="link-btn" id="btnToggleSchedule">全天作息 ▾</button>
+          <button type="button" class="link-btn" id="btnToggleSchedule">全天作息</button>
         </div>
         <div class="schedule-drawer hidden" id="scheduleDrawer"></div>
       </div>
 
-      <!-- 极简完成度与连续守约条 -->
+      <!-- 完成度弧环与连续守约 -->
       <div class="card score-card">
         <div class="score-left">
-          <div class="score-ring">
-            <span class="score-num" id="todayScore">0%</span>
-            <span class="score-sub">完成度</span>
+          <div class="score-ring-wrap">
+            <svg class="score-svg" viewBox="0 0 60 60" aria-hidden="true">
+              <circle class="score-track" cx="30" cy="30" r="25" />
+              <circle class="score-arc" id="scoreArc" cx="30" cy="30" r="25" />
+            </svg>
+            <span class="score-num mono" id="todayScore">0%</span>
           </div>
-          <div>
+          <div class="score-info">
             <div class="rank-badge" id="rankBadge">稳步推进中</div>
-            <div class="muted small" id="scoreBreakdown">任务 0/0 · 红线 0/4</div>
+            <div class="muted small mono" id="scoreBreakdown">任务 0/0 · 红线 0/4</div>
           </div>
         </div>
         <div class="score-right">
-          <div class="streak-num">🔥 <span id="streakDays">0</span> 天连胜</div>
-          <div class="muted small">最高 <span id="streakBest">0</span> 天</div>
-          <button class="btn-mini btn-mini-green mt-6" id="btnCheckinDay">今日结算</button>
+          <div class="streak-num mono"><span id="streakDays">0</span> 天连胜</div>
+          <div class="muted small mono">最高 <span id="streakBest">0</span> 天</div>
+          <button type="button" class="btn-mini btn-mini-solid mt-8" id="btnCheckinDay">今日结算</button>
         </div>
       </div>
 
-      <!-- AI 督促留言 -->
-      <div class="card ai-card">
-        <div class="card-head">
-          <span class="card-title">🤖 AI 留言</span>
-          <span class="muted small" id="aiMeta">--</span>
-        </div>
-        <p class="ai-text" id="aiText">同步后显示最新提醒...</p>
-      </div>
-
-      <!-- 死线倒计时 -->
+      <!-- AI 留言 -->
       <div class="card">
         <div class="card-head">
-          <span class="card-title">⏳ 近期死线</span>
-          <span class="muted small">P0 优先</span>
+          <span class="card-title">AI 留言</span>
+          <span class="muted small mono" id="aiMeta">--</span>
+        </div>
+        <p class="ai-text" id="aiText">同步后显示最新提醒</p>
+      </div>
+
+      <!-- 近期死线 -->
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">近期死线</span>
+          <span class="muted small mono">P0 优先</span>
         </div>
         <div class="deadline-strip" id="deadlineList"></div>
       </div>
 
-      <!-- 今日必做（无常驻表单，右上角一键唤起抽屉） -->
+      <!-- 今日必做 -->
       <div class="card">
         <div class="card-head">
-          <span class="card-title">🎯 今日必做 <span class="badge-count" id="taskProgress">0/0</span></span>
+          <span class="card-title">今日必做 <span class="badge-count mono" id="taskProgress">0/0</span></span>
           <div class="head-right">
-            <button class="link-btn muted-link" id="btnArchiveDoneTasks">归档</button>
-            <button class="btn-mini btn-mini-blue" id="btnOpenTaskSheet">+ 添加</button>
+            <button type="button" class="link-btn muted-link" id="btnArchiveDoneTasks">归档</button>
+            <button type="button" class="btn-mini" id="btnOpenTaskSheet">+ 添加</button>
           </div>
         </div>
         <div class="progress-bar"><div class="progress-fill" id="taskBar"></div></div>
         <div class="task-list" id="taskList"></div>
       </div>
 
-      <!-- 每日 4 条防破防红线 -->
+      <!-- 今日红线 -->
       <div class="card">
         <div class="card-head">
-          <span class="card-title">🛡️ 今日防破防红线</span>
-          <span class="muted small" id="redlineCount">0 / 4</span>
+          <span class="card-title">今日红线</span>
+          <span class="muted small mono" id="redlineCount">0 / 4</span>
         </div>
         <div class="redline-grid" id="redlineGrid"></div>
       </div>
@@ -130,59 +138,62 @@
 
     <!-- ==================== TAB 2: 钱包 ==================== -->
     <section class="tab-panel" id="tab-wallet">
-      <!-- 预算与基金池 Hero -->
+      <!-- 预算与基金池 -->
       <div class="card wallet-hero">
-        <div class="card-head" style="margin-bottom:6px;">
+        <div class="card-head">
           <span class="muted small">本周剩余可用</span>
-          <button class="link-btn" id="btnOpenBudgetSheet">⚙️ 调预算/红线</button>
+          <button type="button" class="link-btn" id="btnOpenBudgetSheet">调预算</button>
         </div>
         <div class="wallet-row">
-          <div class="big-num" id="weekRemain">¥0.00</div>
+          <div class="big-num mono" id="weekRemain">¥0.00</div>
           <div class="wallet-right">
-            <div class="muted small">今日餐费余（红线 ¥<span id="dailyLimitVal">33</span>）</div>
-            <div class="mid-num" id="todayRemain">¥0.00</div>
+            <div class="muted small">今日餐费余（红线 ¥<span id="dailyLimitVal" class="mono">33</span>）</div>
+            <div class="mid-num mono" id="todayRemain">¥0.00</div>
           </div>
         </div>
-        <div class="progress-bar mt-10"><div class="progress-fill" id="todaySpendBar"></div></div>
-        <div class="wallet-meta">
-          <span>今日已花 <strong id="todaySpent">¥0.00</strong></span>
+        <div class="progress-bar mt-12"><div class="progress-fill" id="todaySpendBar"></div></div>
+        <div class="wallet-meta mono">
+          <span>今日餐饮 <strong id="todaySpent">¥0.00</strong></span>
           <span>本周预算 <strong id="weekBudget">¥0.00</strong></span>
           <span>本周已花 <strong id="weekSpent">¥0.00</strong></span>
         </div>
 
         <div class="pool-strip">
           <div class="pool-head">
-            <span class="muted small">🏦 心愿储蓄基金池</span>
-            <div class="pool-num" id="savingsPoolVal">¥0.00</div>
+            <span class="muted small">心愿储蓄基金池</span>
+            <div class="pool-num mono" id="savingsPoolVal">¥0.00</div>
           </div>
           <div class="pool-btns">
-            <button class="btn-mini btn-mini-blue" id="btnOpenIncome">+ 入账</button>
-            <button class="btn-mini" id="btnCalibrateBal">✎ 校准</button>
-            <button class="btn-mini btn-mini-green" id="btnNewWeek">🔄 新一周</button>
+            <button type="button" class="btn-mini" id="btnOpenIncome">+ 入账</button>
+            <button type="button" class="btn-mini" id="btnCalibrateBal">校准余额</button>
+            <button type="button" class="btn-mini" id="btnNewWeek">开启新一周</button>
           </div>
         </div>
         <div class="wallet-note" id="financeNote"></div>
       </div>
 
-      <!-- 记一笔主入口（原固定金额极速芯片已移除，后续消费固定后再加） -->
+      <!-- 记一笔主入口 -->
       <div class="wallet-action-bar">
-        <button class="btn-primary wallet-main-btn" id="btnOpenExpSheet">💸 记一笔支出 / 饮食拍照打卡</button>
+        <button type="button" class="btn-primary wallet-main-btn" id="btnOpenExpSheet">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+          <span>记一笔支出 / 餐盘拍照打卡</span>
+        </button>
       </div>
 
-      <!-- 🎁 心愿储蓄清单（Wishlist） -->
-      <div class="card wish-card">
+      <!-- 心愿清单 -->
+      <div class="card">
         <div class="card-head">
-          <span class="card-title">🎁 心愿储蓄清单</span>
-          <button class="btn-mini btn-mini-blue" id="btnOpenWishSheet">+ 新心愿</button>
+          <span class="card-title">心愿清单</span>
+          <button type="button" class="btn-mini" id="btnOpenWishSheet">+ 新心愿</button>
         </div>
         <div class="wish-list" id="wishList"></div>
       </div>
 
-      <!-- 固定月度订阅台账 -->
+      <!-- 月度订阅 -->
       <div class="card">
         <div class="card-head">
-          <span class="card-title">📅 月度订阅 <span class="muted small" id="subSummary">¥0/月</span></span>
-          <button class="link-btn" id="btnOpenSubSheet">+ 添加</button>
+          <span class="card-title">月度订阅 <span class="muted small mono" id="subSummary">¥0/月</span></span>
+          <button type="button" class="link-btn" id="btnOpenSubSheet">+ 添加</button>
         </div>
         <div class="sub-list" id="subList"></div>
       </div>
@@ -190,22 +201,22 @@
       <!-- 负债折叠条 -->
       <div class="card debt-card" id="debtCard">
         <div class="card-head clickable" id="debtToggleHead">
-          <span class="card-title" id="debtHeading">✅ 0 负债</span>
-          <span class="debt-total" id="debtTotal">¥0.00</span>
+          <span class="card-title" id="debtHeading">0 负债</span>
+          <span class="debt-total mono" id="debtTotal">¥0.00</span>
         </div>
         <div id="debtBody">
           <div class="debt-list" id="debtList"></div>
-          <button class="btn-success btn-full mt-10" id="btnClearAllDebts">✅ 标记全部已还清</button>
+          <button type="button" class="btn-primary btn-full mt-12" id="btnClearAllDebts">标记全部已还清</button>
         </div>
       </div>
 
       <!-- 收支流水 -->
       <div class="card">
         <div class="card-head">
-          <span class="card-title">🧾 收支流水</span>
+          <span class="card-title">收支流水</span>
           <div class="seg-tabs" id="walletFilterTabs">
-            <button class="seg-btn active" data-scope="week">本周收支</button>
-            <button class="seg-btn" data-scope="month">本月支出</button>
+            <button type="button" class="seg-btn active" data-scope="week">本周收支</button>
+            <button type="button" class="seg-btn" data-scope="month">本月支出</button>
           </div>
         </div>
         <div class="month-summary hidden" id="monthSummary"></div>
@@ -215,62 +226,65 @@
 
     <!-- ==================== TAB 3: 减脂 ==================== -->
     <section class="tab-panel" id="tab-fitness">
-      <!-- 体重曲线 Hero -->
+      <!-- 体重曲线 -->
       <div class="card fitness-hero">
         <div class="fit-top">
           <div>
             <div class="muted small">当前空腹体重</div>
-            <div class="big-num"><span id="curWeight">--.-</span> <span class="unit">kg</span></div>
+            <div class="big-num mono"><span id="curWeight">--.-</span> <span class="unit">kg</span></div>
           </div>
           <div class="fit-stats">
-            <div>目标 <strong id="targetWeight">--.- kg</strong> · 还需 <strong class="accent-amber" id="remainWeight">--.- kg</strong></div>
-            <button class="btn-mini btn-mini-blue mt-6" id="btnOpenWeightSheet">+ 记今日体重</button>
+            <div class="mono">目标 <strong id="targetWeight">--.- kg</strong> · 还需 <strong class="text-accent" id="remainWeight">--.- kg</strong></div>
+            <button type="button" class="btn-mini btn-mini-solid mt-8" id="btnOpenWeightSheet">+ 记今日体重</button>
           </div>
         </div>
-        <div class="progress-bar mt-10"><div class="progress-fill fill-green" id="weightBar"></div></div>
+        <div class="progress-bar mt-12"><div class="progress-fill fill-positive" id="weightBar"></div></div>
         <div class="chart-wrap" id="weightChartWrap"></div>
       </div>
 
-      <!-- 📅 近 14 天打卡点阵日历 -->
+      <!-- 近 14 天打卡点阵日历 -->
       <div class="card">
         <div class="card-head">
-          <span class="card-title">📅 近 14 天吃动与体重日历</span>
-          <span class="muted small">🟢运动 · 🔵餐饮</span>
+          <span class="card-title">近 14 天吃动日历</span>
+          <div class="cal-legend muted small">
+            <span class="legend-item"><i class="cal-dot dot-work"></i>运动</span>
+            <span class="legend-item"><i class="cal-dot dot-meal"></i>餐饮</span>
+          </div>
         </div>
         <div class="cal-grid" id="calendar14Grid"></div>
       </div>
 
-      <!-- 🥗 今日三餐联动 + 餐盘拍照墙 -->
+      <!-- 今日饮食联动与餐盘照 -->
       <div class="card">
         <div class="card-head">
-          <span class="card-title">🥗 今日饮食联动 & 餐盘照</span>
+          <span class="card-title">今日饮食与餐盘照</span>
           <div class="head-right">
-            <button class="btn-mini btn-mini-blue" id="btnOpenMealLog">+ 记一餐</button>
-            <label class="btn-mini btn-mini-green upload-label">
-              📷 补拍
+            <button type="button" class="btn-mini" id="btnOpenMealLog">+ 记一餐</button>
+            <label class="btn-mini upload-label">
+              <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+              <span>补拍</span>
               <input type="file" id="inputMealPhoto" accept="image/*" class="hidden" />
             </label>
           </div>
         </div>
-        <div class="muted small" style="margin-bottom:8px;">在「钱包」记餐饮时顺手拍照会自动同步到这里，点小图可放大，AI 随时看图复盘</div>
         <div class="cal-summary-box" id="calorieSummaryBox">
           <div class="cal-summary-head">
-            <span class="muted small">今日估算热量（AI 看图总结）</span>
-            <strong id="todayCalorieText">待 AI 估算 / 1750 kcal</strong>
+            <span class="muted small">今日估算热量</span>
+            <strong class="mono" id="todayCalorieText">待 AI 估算 / 1750 kcal</strong>
           </div>
-          <div class="progress-bar" style="margin-bottom:0;"><div class="progress-fill fill-green" id="todayCalorieBar"></div></div>
+          <div class="progress-bar" style="margin-bottom:0;"><div class="progress-fill fill-positive" id="todayCalorieBar"></div></div>
         </div>
         <div class="meal-sync-list" id="todayMealsList"></div>
         <div class="photo-strip" id="mealPhotoStrip"></div>
       </div>
 
-      <!-- 本周运动打卡 + 阶段计划 -->
+      <!-- 本周运动与阶段计划 -->
       <div class="card">
         <div class="card-head">
-          <span class="card-title">🏃 本周运动 <span class="badge-count" id="climbStatus">0 / 3</span></span>
+          <span class="card-title">本周运动 <span class="badge-count mono" id="climbStatus">0 / 3</span></span>
           <div class="head-right">
-            <button class="link-btn" id="btnTogglePlan">训练计划 ▾</button>
-            <button class="btn-mini btn-mini-green" id="btnOpenWorkoutSheet">🔥 +1 打卡</button>
+            <button type="button" class="link-btn" id="btnTogglePlan">训练计划</button>
+            <button type="button" class="btn-mini btn-mini-solid" id="btnOpenWorkoutSheet">+1 打卡</button>
           </div>
         </div>
         <div class="plan-brief" id="trainingPlanBrief"></div>
@@ -279,65 +293,73 @@
         <div class="climb-log" id="climbLog"></div>
       </div>
 
-      <!-- 📏 9 项身体围度 -->
+      <!-- 身体围度档案 -->
       <div class="card">
         <div class="card-head">
-          <span class="card-title">📏 身体围度档案 <span class="remind-pill hidden" id="measureRemindPill">⏰ 该测围度</span></span>
-          <button class="link-btn" id="btnOpenMeasureSheet">录入 9 项 ▾</button>
+          <span class="card-title">身体围度档案 <span class="remind-pill hidden" id="measureRemindPill">该测围度</span></span>
+          <button type="button" class="link-btn" id="btnOpenMeasureSheet">录入 9 项</button>
         </div>
-        <div class="measure-summary" id="measureSummary">尚未录入，软皮尺到货后点右上角录入</div>
+        <div class="measure-summary" id="measureSummary">软皮尺到货后点右上角录入</div>
       </div>
 
       <!-- 防中断铁律 -->
-      <div class="card rule-card">
-        <div class="card-title">🧠 防中断铁律</div>
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">防中断原则</span>
+        </div>
         <ul class="rule-list" id="fitnessRules"></ul>
       </div>
     </section>
 
-    <!-- ==================== TAB 4: 速记（类微信气泡流） ==================== -->
+    <!-- ==================== TAB 4: 速记 ==================== -->
     <section class="tab-panel chat-panel" id="tab-inbox">
-      <!-- 顶部可折叠置顶备忘栏 -->
+      <!-- 吸顶置顶备忘栏 -->
       <div class="card pinned-bar-card">
         <div class="card-head clickable" id="btnTogglePinnedBar">
-          <span class="card-title">📌 置顶长期备忘 <span class="muted small" id="pinnedCount">0 条</span></span>
+          <span class="card-title">
+            <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+            <span>置顶备忘</span>
+            <span class="muted small mono" id="pinnedCount">0 条</span>
+          </span>
           <div class="head-right">
-            <button class="btn-mini btn-mini-blue" id="btnOpenPinnedSheet">+ 置顶</button>
-            <span class="link-btn" id="pinnedChevron">展开 ▾</span>
+            <button type="button" class="btn-mini" id="btnOpenPinnedSheet">+ 置顶</button>
+            <span class="link-btn" id="pinnedChevron">展开</span>
           </div>
         </div>
         <div class="pinned-drawer hidden" id="pinnedDrawer">
-          <div class="task-list mt-10" id="pinnedList"></div>
+          <div class="task-list mt-12" id="pinnedList"></div>
         </div>
       </div>
 
       <!-- 气泡分栏切换 -->
       <div class="chat-filter-bar">
-        <span class="muted small">💬 随时碎碎念 · 拍照打卡 · AI 留言</span>
+        <span class="muted small">随时记录 · 拍照打卡 · AI 留言</span>
         <div class="seg-tabs" id="inboxFilterTabs">
-          <button class="seg-btn active" data-filter="active">待整理 (<span id="inboxActiveCnt">0</span>)</button>
-          <button class="seg-btn" data-filter="archived">已入日记 (<span id="inboxArchivedCnt">0</span>)</button>
+          <button type="button" class="seg-btn active" data-filter="active">待整理 (<span id="inboxActiveCnt" class="mono">0</span>)</button>
+          <button type="button" class="seg-btn" data-filter="archived">已入日记 (<span id="inboxArchivedCnt" class="mono">0</span>)</button>
         </div>
       </div>
 
-      <!-- 类微信气泡流 -->
+      <!-- 双边气泡流 -->
       <div class="chat-stream" id="inboxList"></div>
     </section>
   </main>
 
-  <!-- 速记 Tab 专属：底部固定微信式输入栏 -->
+  <!-- 速记 Tab 底部固定输入栏 -->
   <div class="chat-composer hidden" id="chatComposer">
     <div class="pending-photo-bar hidden" id="pendingPhotoBar">
       <img id="pendingPhotoPreview" alt="待发送照片" />
       <span class="muted small" id="pendingPhotoInfo">照片已压缩就绪</span>
-      <button type="button" class="icon-btn" id="btnClearPendingPhoto">✕</button>
+      <button type="button" class="icon-btn" id="btnClearPendingPhoto" aria-label="移除照片">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
     </div>
     <form class="composer-row" id="formAddInbox">
-      <label class="composer-cam" title="拍照或选图">
-        📷
+      <label class="composer-cam" title="拍照或选图" aria-label="拍照或选图">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
         <input type="file" id="inputChatPhoto" accept="image/*" class="hidden" />
       </label>
-      <textarea id="inputInbox" rows="1" placeholder="随时记一笔 / 语音转文字..." maxlength="5000"></textarea>
+      <textarea id="inputInbox" rows="1" placeholder="记录想法或语音输入" maxlength="5000"></textarea>
       <select id="inboxTag" class="composer-tag" aria-label="标签">
         <option value="给AI">给AI</option>
         <option value="想法">想法</option>
@@ -350,34 +372,45 @@
   </div>
 
   <!-- 底部导航栏 -->
-  <nav class="bottom-nav">
-    <button class="nav-item active" data-tab="today">
-      <span class="nav-icon">🎯</span>
+  <nav class="bottom-nav" aria-label="主导航">
+    <button type="button" class="nav-item active" data-tab="today">
+      <span class="nav-icon-box">
+        <svg class="ic ic-nav" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>
+      </span>
       <span class="nav-label">今日</span>
     </button>
-    <button class="nav-item" data-tab="wallet">
-      <span class="nav-icon">💰</span>
+    <button type="button" class="nav-item" data-tab="wallet">
+      <span class="nav-icon-box">
+        <svg class="ic ic-nav" viewBox="0 0 24 24"><path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-2"/><path d="M17 12h4v4h-4a2 2 0 0 1 0-4z"/></svg>
+      </span>
       <span class="nav-label">钱包</span>
     </button>
-    <button class="nav-item" data-tab="fitness">
-      <span class="nav-icon">🔥</span>
+    <button type="button" class="nav-item" data-tab="fitness">
+      <span class="nav-icon-box">
+        <svg class="ic ic-nav" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+      </span>
       <span class="nav-label">减脂</span>
     </button>
-    <button class="nav-item" data-tab="inbox">
-      <span class="nav-icon">💬</span>
+    <button type="button" class="nav-item" data-tab="inbox">
+      <span class="nav-icon-box">
+        <svg class="ic ic-nav" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      </span>
       <span class="nav-label">速记</span>
     </button>
   </nav>
 
-  <!-- ==================== 通用底部弹出抽屉们（Bottom Sheets） ==================== -->
+  <!-- ==================== 底部弹出抽屉 ==================== -->
 
   <!-- 抽屉：添加今日任务 -->
   <div class="sheet-backdrop hidden" id="sheetTask">
     <div class="sheet-box">
       <div class="sheet-handle"></div>
-      <div class="card-head"><span class="card-title">🎯 添加今日任务</span><button class="icon-btn" data-close="sheetTask">✕</button></div>
+      <div class="card-head">
+        <span class="card-title">添加今日任务</span>
+        <button type="button" class="icon-btn" data-close="sheetTask" aria-label="关闭"><svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
       <form id="formAddTask" class="settings-form">
-        <label>任务内容<input type="text" id="inputNewTask" placeholder="如：刷完自控第三章真题" maxlength="100" required /></label>
+        <label>任务内容<input type="text" id="inputNewTask" placeholder="输入今日待办" maxlength="100" required /></label>
         <label>标签
           <select id="inputNewTaskTag">
             <option value="今日">今日</option>
@@ -388,45 +421,49 @@
             <option value="效率">效率</option>
           </select>
         </label>
-        <button type="submit" class="btn-primary btn-full mt-6">添加任务</button>
+        <button type="submit" class="btn-primary btn-full mt-8">添加任务</button>
       </form>
     </div>
   </div>
 
-  <!-- 抽屉：记一笔 / 编辑支出（支持拍照/选图同步减脂餐盘打卡） -->
+  <!-- 抽屉：记一笔 / 编辑支出 -->
   <div class="sheet-backdrop hidden" id="sheetExpense">
     <div class="sheet-box">
       <div class="sheet-handle"></div>
-      <div class="card-head"><span class="card-title" id="expSheetTitle">💸 记一笔支出</span><button class="icon-btn" data-close="sheetExpense">✕</button></div>
+      <div class="card-head">
+        <span class="card-title" id="expSheetTitle">记一笔支出</span>
+        <button type="button" class="icon-btn" data-close="sheetExpense" aria-label="关闭"><svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
       <form id="formAddExpense" class="settings-form">
-        <label>金额 (¥)<input type="number" step="0.01" min="0.01" id="expAmount" placeholder="如：13.5" required /></label>
-        <label>吃了什么 / 花哪了（写细一点方便复盘饮食）<input type="text" id="expLabel" placeholder="如：午饭：番茄炒蛋+鸡胸肉+半份饭" maxlength="60" required /></label>
+        <label>金额 (¥)<input type="number" step="0.01" min="0.01" id="expAmount" placeholder="13.50" required /></label>
+        <label>吃了什么 / 花哪了<input type="text" id="expLabel" placeholder="午饭：瘦肉、青菜、半份饭" maxlength="60" required /></label>
         <label>分类
           <select id="expCat">
-            <option value="餐饮">餐饮（自动同步到减脂页）</option>
+            <option value="餐饮">餐饮（同步到减脂页）</option>
             <option value="日用">日用</option>
-            <option value="交通/加油">交通/加油（摩托车油费，不占餐费红线）</option>
-            <option value="代付/垫付">代付/垫付（不占今日餐费红线）</option>
+            <option value="交通/加油">交通/加油（不占餐费红线）</option>
+            <option value="代付/垫付">代付/垫付（不占餐费红线）</option>
             <option value="订阅/AI">订阅/AI</option>
             <option value="学习/硬件">学习/硬件</option>
             <option value="其他">其他</option>
           </select>
         </label>
         <div class="exp-photo-field">
-          <span class="exp-field-label">餐盘 / 凭证照片（可选，拍照或相册选图，存私有仓）</span>
+          <span class="exp-field-label">餐盘 / 凭证照片（可选，存私有仓）</span>
           <div class="exp-photo-picker" id="expPhotoPicker">
-            <label class="btn-ghost exp-photo-btn">
-              📷 拍照 / 选图打卡
+            <label class="exp-photo-btn">
+              <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+              <span>拍照或从相册选图</span>
               <input type="file" id="inputExpPhoto" accept="image/*" class="hidden" />
             </label>
           </div>
           <div class="pending-photo-bar hidden" id="expPhotoPreviewBar">
             <img id="expPhotoPreviewImg" alt="待上传照片" />
             <span class="muted small" id="expPhotoInfo">照片已就绪</span>
-            <button type="button" class="icon-btn" id="btnClearExpPhoto" title="移除照片">✕</button>
+            <button type="button" class="icon-btn" id="btnClearExpPhoto" aria-label="移除照片"><svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
           </div>
         </div>
-        <button type="submit" class="btn-primary btn-full mt-6" id="btnSubmitExpense">确认记账</button>
+        <button type="submit" class="btn-primary btn-full mt-8" id="btnSubmitExpense">确认记账</button>
       </form>
     </div>
   </div>
@@ -435,33 +472,39 @@
   <div class="sheet-backdrop hidden" id="incomeModal">
     <div class="sheet-box">
       <div class="sheet-handle"></div>
-      <div class="card-head"><span class="card-title">💵 记录一笔入账</span><button class="icon-btn" data-close="incomeModal">✕</button></div>
+      <div class="card-head">
+        <span class="card-title">记录一笔入账</span>
+        <button type="button" class="icon-btn" data-close="incomeModal" aria-label="关闭"><svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
       <form id="formAddIncome" class="settings-form">
-        <label>入账金额 (¥)<input type="number" step="0.01" min="0.01" id="incAmount" placeholder="如：同学转回 20 / 红包 / 生活费 368" required /></label>
-        <label>来源说明<input type="text" id="incLabel" placeholder="如：帮同学带东西转回 / 接单赚的" maxlength="40" required /></label>
+        <label>入账金额 (¥)<input type="number" step="0.01" min="0.01" id="incAmount" placeholder="20.00" required /></label>
+        <label>来源说明<input type="text" id="incLabel" placeholder="转回 / 生活费 / 副业收入" maxlength="40" required /></label>
         <label>入账去向
           <select id="incTarget">
-            <option value="budget">加入「本周剩余可用」</option>
-            <option value="pool">直接存入「攒钱 / 心愿基金池」</option>
+            <option value="budget">加入本周剩余可用</option>
+            <option value="pool">存入心愿储蓄基金池</option>
           </select>
         </label>
-        <button type="submit" class="btn-success btn-full mt-6">确认入账</button>
+        <button type="submit" class="btn-primary btn-full mt-8">确认入账</button>
       </form>
     </div>
   </div>
 
-  <!-- 抽屉：调预算/红线/运动目标 -->
+  <!-- 抽屉：调预算与目标 -->
   <div class="sheet-backdrop hidden" id="sheetBudget">
     <div class="sheet-box">
       <div class="sheet-handle"></div>
-      <div class="card-head"><span class="card-title">⚙️ 调整预算与目标</span><button class="icon-btn" data-close="sheetBudget">✕</button></div>
+      <div class="card-head">
+        <span class="card-title">调整预算与目标</span>
+        <button type="button" class="icon-btn" data-close="sheetBudget" aria-label="关闭"><svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
       <form id="formBudgetCfg" class="settings-form">
         <label>每日餐费红线 (¥)<input type="number" step="1" min="10" id="cfgDailyLimit" required /></label>
         <label>本周总预算 (¥)<input type="number" step="0.01" min="0" id="cfgWeekBudget" required /></label>
         <label>每周默认生活费 (¥)<input type="number" step="1" min="0" id="cfgWeekIncome" required /></label>
         <label>每周运动打卡目标 (次)<input type="number" step="1" min="1" max="14" id="cfgClimbTarget" required /></label>
         <label>每日减脂参考热量 (kcal)<input type="number" step="50" min="1000" max="4000" id="cfgDailyKcal" required /></label>
-        <button type="submit" class="btn-primary btn-full mt-6">保存设置</button>
+        <button type="submit" class="btn-primary btn-full mt-8">保存设置</button>
       </form>
     </div>
   </div>
@@ -470,12 +513,15 @@
   <div class="sheet-backdrop hidden" id="sheetWish">
     <div class="sheet-box">
       <div class="sheet-handle"></div>
-      <div class="card-head"><span class="card-title">🎁 添加心愿目标</span><button class="icon-btn" data-close="sheetWish">✕</button></div>
+      <div class="card-head">
+        <span class="card-title">添加心愿目标</span>
+        <button type="button" class="icon-btn" data-close="sheetWish" aria-label="关闭"><svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
       <form id="formAddWish" class="settings-form">
-        <label>心愿名称<input type="text" id="wishName" placeholder="如：摩托分体雨衣 / 新皮肤 / 耳机" maxlength="30" required /></label>
-        <label>目标价格 (¥)<input type="number" step="1" min="1" id="wishPrice" placeholder="如：60" required /></label>
-        <label>备注（可选）<input type="text" id="wishNote" placeholder="为什么要买 / 什么时候买" maxlength="60" /></label>
-        <button type="submit" class="btn-primary btn-full mt-6">加入心愿池</button>
+        <label>心愿名称<input type="text" id="wishName" placeholder="装备 / 物件名称" maxlength="30" required /></label>
+        <label>目标价格 (¥)<input type="number" step="1" min="1" id="wishPrice" placeholder="60" required /></label>
+        <label>备注（可选）<input type="text" id="wishNote" placeholder="购买理由或时机" maxlength="60" /></label>
+        <button type="submit" class="btn-primary btn-full mt-8">加入心愿池</button>
       </form>
     </div>
   </div>
@@ -484,12 +530,15 @@
   <div class="sheet-backdrop hidden" id="sheetSub">
     <div class="sheet-box">
       <div class="sheet-handle"></div>
-      <div class="card-head"><span class="card-title">📅 添加月度固定订阅</span><button class="icon-btn" data-close="sheetSub">✕</button></div>
+      <div class="card-head">
+        <span class="card-title">添加月度固定订阅</span>
+        <button type="button" class="icon-btn" data-close="sheetSub" aria-label="关闭"><svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
       <form id="formAddSub" class="settings-form">
-        <label>订阅名称<input type="text" id="subName" placeholder="如：云盘 / 工具会员" maxlength="30" required /></label>
-        <label>每月费用 (¥)<input type="number" step="0.1" min="0" id="subCost" placeholder="如：15" required /></label>
+        <label>订阅名称<input type="text" id="subName" placeholder="工具会员 / 网络服务" maxlength="30" required /></label>
+        <label>每月费用 (¥)<input type="number" step="0.1" min="0" id="subCost" placeholder="15" required /></label>
         <label>备注<input type="text" id="subNote" placeholder="用途或到期提醒" maxlength="60" /></label>
-        <button type="submit" class="btn-primary btn-full mt-6">添加订阅</button>
+        <button type="submit" class="btn-primary btn-full mt-8">添加订阅</button>
       </form>
     </div>
   </div>
@@ -498,10 +547,13 @@
   <div class="sheet-backdrop hidden" id="sheetWeight">
     <div class="sheet-box">
       <div class="sheet-handle"></div>
-      <div class="card-head"><span class="card-title">⚖️ 记录今日空腹体重</span><button class="icon-btn" data-close="sheetWeight">✕</button></div>
+      <div class="card-head">
+        <span class="card-title">记录今日空腹体重</span>
+        <button type="button" class="icon-btn" data-close="sheetWeight" aria-label="关闭"><svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
       <form id="formAddWeight" class="settings-form">
-        <label>空腹体重 (kg)<input type="number" step="0.1" min="40" max="150" id="inputWeight" placeholder="如：84.8" required /></label>
-        <button type="submit" class="btn-success btn-full mt-6">保存并更新曲线</button>
+        <label>空腹体重 (kg)<input type="number" step="0.1" min="40" max="150" id="inputWeight" placeholder="79.5" required /></label>
+        <button type="submit" class="btn-primary btn-full mt-8">保存并更新曲线</button>
       </form>
     </div>
   </div>
@@ -510,17 +562,20 @@
   <div class="sheet-backdrop hidden" id="sheetWorkout">
     <div class="sheet-box">
       <div class="sheet-handle"></div>
-      <div class="card-head"><span class="card-title">🔥 运动打卡（+1）</span><button class="icon-btn" data-close="sheetWorkout">✕</button></div>
-      <div class="workout-types" id="workoutTypes">
-        <button type="button" class="wtype-chip active" data-type="健身房爬坡">🏃 健身房爬坡</button>
-        <button type="button" class="wtype-chip" data-type="跳绳">🪢 跳绳</button>
-        <button type="button" class="wtype-chip" data-type="上肢核心力量">💪 上肢力量</button>
-        <button type="button" class="wtype-chip" data-type="快走">🚶 快走</button>
+      <div class="card-head">
+        <span class="card-title">运动打卡</span>
+        <button type="button" class="icon-btn" data-close="sheetWorkout" aria-label="关闭"><svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
-      <form id="formAddWorkout" class="settings-form mt-10">
+      <div class="workout-types" id="workoutTypes">
+        <button type="button" class="wtype-chip active" data-type="健身房爬坡">健身房爬坡</button>
+        <button type="button" class="wtype-chip" data-type="跳绳">跳绳</button>
+        <button type="button" class="wtype-chip" data-type="上肢核心力量">上肢力量</button>
+        <button type="button" class="wtype-chip" data-type="快走">快走</button>
+      </div>
+      <form id="formAddWorkout" class="settings-form mt-12">
         <label>时长 (分钟)<input type="number" min="5" max="240" id="workoutMins" value="40" required /></label>
-        <label>参数 / 备注<input type="text" id="workoutNote" placeholder="如：坡12 速4.5" maxlength="50" /></label>
-        <button type="submit" class="btn-success btn-full mt-6">确认打卡 🔥</button>
+        <label>参数 / 备注<input type="text" id="workoutNote" placeholder="坡12 速4.4" maxlength="50" /></label>
+        <button type="submit" class="btn-primary btn-full mt-8">确认打卡</button>
       </form>
     </div>
   </div>
@@ -529,7 +584,10 @@
   <div class="sheet-backdrop hidden" id="sheetMeasure">
     <div class="sheet-box">
       <div class="sheet-handle"></div>
-      <div class="card-head"><span class="card-title">📏 录入 9 项身体围度</span><button class="icon-btn" data-close="sheetMeasure">✕</button></div>
+      <div class="card-head">
+        <span class="card-title">录入 9 项身体围度</span>
+        <button type="button" class="icon-btn" data-close="sheetMeasure" aria-label="关闭"><svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
       <form id="formAddMeasure" class="settings-form">
         <div class="measure-grid">
           <label>净胸围 (cm)<input type="number" step="0.5" id="mChest" placeholder="cm" /></label>
@@ -540,9 +598,9 @@
           <label>净臀围 (cm)<input type="number" step="0.5" id="mHip" placeholder="最宽处" /></label>
           <label>净大腿围 (cm)<input type="number" step="0.5" id="mThigh" placeholder="最粗处" /></label>
           <label>理想裤长 (cm)<input type="number" step="0.5" id="mPantsLen" placeholder="94-99" /></label>
-          <label>净脚长 (mm)<input type="number" step="1" id="mFoot" placeholder="如255" /></label>
+          <label>净脚长 (mm)<input type="number" step="1" id="mFoot" placeholder="255" /></label>
         </div>
-        <button type="submit" class="btn-primary btn-full mt-6">保存并同步给 AI 选码</button>
+        <button type="submit" class="btn-primary btn-full mt-8">保存并同步</button>
       </form>
     </div>
   </div>
@@ -551,12 +609,15 @@
   <div class="sheet-backdrop hidden" id="sheetPinned">
     <div class="sheet-box">
       <div class="sheet-handle"></div>
-      <div class="card-head"><span class="card-title">📌 添加置顶长期备忘</span><button class="icon-btn" data-close="sheetPinned">✕</button></div>
+      <div class="card-head">
+        <span class="card-title">添加置顶备忘</span>
+        <button type="button" class="icon-btn" data-close="sheetPinned" aria-label="关闭"><svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
       <form id="formAddPinned" class="settings-form">
-        <label>长期备忘内容（永远钉在速记顶部不被刷下去）
-          <textarea id="inputPinned" rows="3" placeholder="如：软皮尺到货测量围度 / 到期续期提醒..." maxlength="240" required></textarea>
+        <label>长期备忘内容
+          <textarea id="inputPinned" rows="3" placeholder="常驻置顶的重要提醒" maxlength="240" required></textarea>
         </label>
-        <button type="submit" class="btn-primary btn-full mt-6">置顶保存</button>
+        <button type="submit" class="btn-primary btn-full mt-8">置顶保存</button>
       </form>
     </div>
   </div>
@@ -566,23 +627,23 @@
     <div class="sheet-box">
       <div class="sheet-handle"></div>
       <div class="card-head">
-        <span class="card-title">⚙️ 连接 GitHub 独立私有数据仓</span>
-        <button class="icon-btn" data-close="settingsModal">✕</button>
+        <span class="card-title">连接 GitHub 私有数据仓</span>
+        <button type="button" class="icon-btn" data-close="settingsModal" aria-label="关闭"><svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
-      <p class="muted small">Token 仅保存在当前手机浏览器本地，绝不上传至任何第三方服务器。</p>
+      <p class="muted small">Token 仅保存在当前浏览器本地，不上传至任何第三方服务器。</p>
       <form id="formSettings" class="settings-form">
         <label>GitHub 用户名<input type="text" id="cfgOwner" value="yuquan1314" required /></label>
-        <label>独立数据私有仓名称<input type="text" id="cfgRepo" value="zuoge-os-data" required /></label>
+        <label>私有数据仓名称<input type="text" id="cfgRepo" value="zuoge-os-data" required /></label>
         <label>数据文件路径<input type="text" id="cfgPath" value="state.json" required /></label>
-        <label>GitHub Fine-grained Token (PAT)<input type="password" id="cfgToken" placeholder="粘贴 github_pat_... 或 ghp_..." autocomplete="off" /></label>
-        <label>Token 到期日期备忘<input type="date" id="cfgTokenExpire" value="2027-03-14" /></label>
+        <label>Fine-grained Token (PAT)<input type="password" id="cfgToken" placeholder="粘贴 github_pat_ 或 ghp_ 开头的令牌" autocomplete="off" /></label>
+        <label>Token 到期备忘<input type="date" id="cfgTokenExpire" value="2027-03-14" /></label>
         <div class="modal-btns">
           <button type="button" class="btn-ghost" id="btnResetLocal">清除本地缓存</button>
           <button type="submit" class="btn-primary">保存并同步</button>
         </div>
       </form>
       <div class="settings-extra">
-        <button type="button" class="link-btn muted-link" id="btnOpenPrivateHabits">🔒 个人习惯面板（也可双击左上角 Z）</button>
+        <button type="button" class="link-btn muted-link" id="btnOpenPrivateHabits">个人习惯面板（也可双击左上角 Z）</button>
       </div>
     </div>
   </div>
@@ -592,65 +653,70 @@
     <div class="sheet-box">
       <div class="sheet-handle"></div>
       <div class="card-head">
-        <span class="card-title">🔒 个人习惯</span>
-        <button class="icon-btn" data-close="sheetPrivateHabits">✕</button>
+        <span class="card-title">
+          <svg class="ic ic-sm" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <span>个人习惯</span>
+        </span>
+        <button type="button" class="icon-btn" data-close="sheetPrivateHabits" aria-label="关闭"><svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
-      <div class="muted small" style="margin-bottom:12px;">仅此抽屉可见 · 切出页面自动收起</div>
+      <div class="muted small mb-12">仅此抽屉可见 · 切出页面自动收起</div>
 
       <!-- 模块 1：节律额度 -->
       <div class="habit-panel">
-        <div class="card-head" style="margin-bottom:8px;">
-          <span class="card-title">⚡ 节律额度 <span class="badge-count" id="rhythmWeekBadge">0 / 2</span></span>
-          <button type="button" class="link-btn" id="btnEditRhythmLimit">⚙️ 调额度</button>
+        <div class="card-head">
+          <span class="card-title">节律额度 <span class="badge-count mono" id="rhythmWeekBadge">0 / 2</span></span>
+          <button type="button" class="link-btn" id="btnEditRhythmLimit">调额度</button>
         </div>
         <div class="habit-stats-row">
           <span class="habit-status" id="rhythmStatusText">节律平稳</span>
-          <span class="muted small" id="rhythmSinceText">距上次：尚未记录</span>
+          <span class="muted small mono" id="rhythmSinceText">距上次：尚未记录</span>
         </div>
-        <button type="button" class="btn-primary btn-full mt-10" id="btnLogRhythm">+ 记录一次</button>
-        <div class="habit-log-list mt-10" id="rhythmLogList"></div>
+        <button type="button" class="btn-primary btn-full mt-12" id="btnLogRhythm">+ 记录一次</button>
+        <div class="habit-log-list mt-12" id="rhythmLogList"></div>
       </div>
 
       <!-- 模块 2：手部养护 -->
-      <div class="habit-panel mt-10">
-        <div class="card-head" style="margin-bottom:8px;">
-          <span class="card-title">✨ 手部养护 <span class="remind-pill hidden" id="handRemindPill">⏰ 该拍本周照</span></span>
-          <span class="muted small">最高 <strong id="handBestDays">0</strong> 天</span>
+      <div class="habit-panel mt-12">
+        <div class="card-head">
+          <span class="card-title">手部养护 <span class="remind-pill hidden" id="handRemindPill">该拍本周照</span></span>
+          <span class="muted small mono">最高 <strong id="handBestDays">0</strong> 天</span>
         </div>
         <div class="habit-hero-row">
           <div>
-            <div class="habit-big-num">第 <span id="handStreakDays">1</span> 天</div>
-            <div class="muted small" id="handStartMeta">起始：--</div>
+            <div class="habit-big-num mono">第 <span id="handStreakDays">1</span> 天</div>
+            <div class="muted small mono" id="handStartMeta">起算：--</div>
           </div>
           <button type="button" class="redline-btn hand-check-btn" id="btnHandDailyCheck">
-            <span id="handCheckIcon">⬜</span><span>今日已养护/修边</span>
+            <span class="check-box" id="handCheckIcon"></span><span>今日已养护/修边</span>
           </button>
         </div>
-        <div class="muted small mt-10" id="handPhotoCycleText">建议先拍 1 张初始照，之后每周对比一次</div>
-        <div class="habit-btn-row mt-10">
-          <label class="btn-mini btn-mini-green habit-action-btn upload-label">
-            📷 拍手部对比
+        <div class="muted small mt-12" id="handPhotoCycleText">建议先拍 1 张初始照，之后每周对比一次</div>
+        <div class="habit-btn-row mt-12">
+          <label class="btn-mini habit-action-btn upload-label">
+            <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            <span>拍手部对比</span>
             <input type="file" id="inputHandPhoto" accept="image/*" class="hidden" />
           </label>
-          <button type="button" class="btn-ghost habit-action-btn" id="btnResetHandCare">↺ 重新计数</button>
+          <button type="button" class="btn-ghost habit-action-btn" id="btnResetHandCare">重新计数</button>
         </div>
         <div class="photo-strip" id="handPhotoStrip"></div>
       </div>
 
-      <!-- 模块 3：身材状态周对比档案（私密） -->
-      <div class="habit-panel mt-10">
-        <div class="card-head" style="margin-bottom:8px;">
-          <span class="card-title">📸 身材状态周对比 <span class="remind-pill hidden" id="bodyRemindPill">⏰ 该拍本周照</span></span>
-          <span class="muted small" id="bodyPhotoCount">0 张</span>
+      <!-- 模块 3：身材状态周对比 -->
+      <div class="habit-panel mt-12">
+        <div class="card-head">
+          <span class="card-title">身材状态周对比 <span class="remind-pill hidden" id="bodyRemindPill">该拍本周照</span></span>
+          <span class="muted small mono" id="bodyPhotoCount">0 张</span>
         </div>
-        <div class="muted small" id="bodyPhotoCycleText">每 7 天在同一光线下拍一张记录变化，自动关联当日体重（仅此私密抽屉可见）</div>
-        <div class="body-angle-row mt-10">
+        <div class="muted small" id="bodyPhotoCycleText">每 7 天在同一光线下记录变化，自动关联当日体重</div>
+        <div class="body-angle-row mt-12">
           <div class="seg-tabs" id="bodyAngleTabs">
             <button type="button" class="seg-btn active" data-angle="正面">正面</button>
             <button type="button" class="seg-btn" data-angle="侧面">侧面</button>
           </div>
-          <label class="btn-mini btn-mini-blue upload-label">
-            📷 拍本周状态照
+          <label class="btn-mini btn-mini-solid upload-label">
+            <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            <span>拍状态照</span>
             <input type="file" id="inputBodyPhoto" accept="image/*" class="hidden" />
           </label>
         </div>
@@ -662,12 +728,12 @@
   <!-- 全屏图片灯箱 -->
   <div class="lightbox hidden" id="lightbox">
     <img id="lightboxImg" alt="预览大图" />
-    <div class="lightbox-cap" id="lightboxCap"></div>
+    <div class="lightbox-cap mono" id="lightboxCap"></div>
   </div>
 
   <!-- Toast 轻提示 -->
   <div class="toast hidden" id="toast"></div>
 
-  <script src="./app.js?v=4.7"></script>
+  <script src="./app.js?v=5.0"></script>
 </body>
 </html>
