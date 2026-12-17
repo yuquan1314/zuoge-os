@@ -110,7 +110,7 @@
       bodyCheck: { photos: [] }
     },
     inbox: [
-      { id: 'ai-demo', role: 'ai', author: 'AI 管家', time: `${todayStr()} 09:00`, tag: 'AI回复', archived: false, text: '已进入 V5.0 对话流，底部支持长文本记录与拍照上传。' }
+      { id: 'ai-demo', role: 'ai', author: 'AI 管家', time: `${todayStr()} 09:00`, tag: 'AI回复', archived: false, text: '已进入 V5.1 Apple 对话流，底部支持长文本记录与拍照上传。' }
     ]
   };
 
@@ -645,7 +645,7 @@
     document.getElementById('todayScore').textContent = `${pr.pct}%`;
     const arc = document.getElementById('scoreArc');
     if (arc) {
-      const circ = 157.08;
+      const circ = 163.36;
       arc.style.strokeDashoffset = (circ * (1 - Math.min(100, Math.max(0, pr.pct)) / 100)).toFixed(2);
       arc.classList.toggle('complete', pr.pct >= 100 && pr.budgetOk);
     }
@@ -699,7 +699,7 @@
         <button type="button" class="row-icon-btn" data-edit="${esc(t.id)}" title="编辑" aria-label="编辑">${ICO.edit}</button>
         <button type="button" class="row-icon-btn" data-del="${esc(t.id)}" title="删除" aria-label="删除">${ICO.x}</button>
       </div>
-    `).join('') || '<div class="muted small">今日任务已清空，点右上角添加</div>';
+    `).join('') || '<div class="muted small empty-row">今日任务已清空，点右上角添加</div>';
     renderScoreCard();
   }
 
@@ -760,8 +760,8 @@
           <div class="wish-foot">
             <span>${esc(w.note || (w.done ? '已实现' : `基金池进度 ${pct}%`))}</span>
             <span class="wish-actions mono">
-              ${canBuy ? `<button type="button" class="btn-mini btn-mini-solid" data-wishbuy="${esc(w.id)}">解锁</button>` : ''}
-              ${w.done ? '<span style="color:var(--positive);">已拥有</span>' : (!canBuy ? `差 ¥${(price - pool).toFixed(2)}` : '')}
+              ${canBuy ? `<button type="button" class="btn-mini btn-mini-prominent" data-wishbuy="${esc(w.id)}">解锁</button>` : ''}
+              ${w.done ? '<span style="color:var(--green);">已拥有</span>' : (!canBuy ? `差 ¥${(price - pool).toFixed(2)}` : '')}
               <button type="button" class="row-icon-btn" data-wishdel="${esc(w.id)}" title="删除" aria-label="删除">${ICO.x}</button>
             </span>
           </div>
@@ -784,7 +784,7 @@
         <button type="button" class="row-icon-btn" data-subedit="${esc(s.id)}" title="改金额" aria-label="改金额">${ICO.edit}</button>
         <button type="button" class="row-icon-btn" data-subdel="${esc(s.id)}" title="删除" aria-label="删除">${ICO.x}</button>
       </div>
-    `).join('') || '<div class="muted small">暂无固定订阅</div>';
+    `).join('') || '<div class="muted small empty-row">暂无固定订阅</div>';
 
     // 负债折叠条
     const debts = fin.debts || [];
@@ -799,7 +799,7 @@
       <div class="debt-row ${d.paid ? 'paid' : ''}" data-did="${esc(d.id)}">
         <span>${esc(d.name)}</span><strong class="mono">¥${Number(d.amount).toFixed(2)}</strong>
       </div>
-    `).join('') || '<div class="muted small">无负债记录</div>';
+    `).join('') || '<div class="muted small empty-row">无负债记录</div>';
 
     // 收支流水
     const curMonth = monthKey(today);
@@ -821,7 +821,7 @@
           </div>
           <span class="exp-amt mono">-¥${Number(e.amount).toFixed(2)}</span>
         </div>
-      `).join('') || '<div class="muted small">本月暂无支出</div>';
+      `).join('') || '<div class="muted small empty-row">本月暂无支出</div>';
       hydratePrivatePhotos(document.getElementById('expenseList'));
     } else {
       monthSummaryEl.classList.add('hidden');
@@ -855,7 +855,7 @@
             </div>
           </div>
         `;
-      }).join('') || '<div class="muted small">本周暂无收支流水</div>';
+      }).join('') || '<div class="muted small empty-row">本周暂无收支流水</div>';
       hydratePrivatePhotos(document.getElementById('expenseList'));
     }
     renderScoreCard();
@@ -905,7 +905,7 @@
           ${m.kcal ? `<span class="meal-kcal">~${Number(m.kcal)} kcal</span>` : ''}
         </div>
       </div>
-    `).join('') || '<div class="muted small">今日尚无餐饮记账，点右上角记一餐</div>';
+    `).join('') || '<div class="muted small empty-row">今日尚无餐饮记账，点右上角记一餐</div>';
     hydratePrivatePhotos(mealsEl);
 
     const photos = (fit.mealPhotos || []).slice(-10).reverse();
@@ -1060,8 +1060,8 @@
     const gridLines = [maxV, midV, minV].map((v) => {
       const y = yOf(v).toFixed(1);
       return `
-        <line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(237,237,237,0.07)" stroke-dasharray="3 3" />
-        <text x="${padL - 6}" y="${(Number(y) + 3).toFixed(1)}" fill="#76767d" font-size="9.5" font-family="ui-monospace,Menlo,monospace" text-anchor="end">${v.toFixed(1)}</text>
+        <line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(84,84,88,0.45)" stroke-dasharray="3 3" />
+        <text x="${padL - 6}" y="${(Number(y) + 3).toFixed(1)}" fill="rgba(235,235,245,0.6)" font-size="9.5" font-family="ui-monospace,Menlo,monospace" text-anchor="end">${v.toFixed(1)}</text>
       `;
     }).join('');
 
@@ -1072,10 +1072,10 @@
       const isLast = idx === pts.length - 1;
       const showLabel = isLast || idx === 0 || pts.length <= 6;
       return `
-        ${isLast ? `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="7" fill="rgba(88,166,255,0.16)" />` : ''}
-        <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${isLast ? 3.5 : 2.5}" fill="#58a6ff" stroke="#0f1012" stroke-width="1.5" />
-        ${showLabel ? `<text x="${p.x.toFixed(1)}" y="${(p.y - 8).toFixed(1)}" fill="${isLast ? '#ededed' : '#a1a1a6'}" font-size="10" font-family="ui-monospace,Menlo,monospace" font-weight="${isLast ? 600 : 400}" text-anchor="middle">${p.kg.toFixed(1)}</text>` : ''}
-        <text x="${p.x.toFixed(1)}" y="${H - 6}" fill="#76767d" font-size="9" font-family="ui-monospace,Menlo,monospace" text-anchor="middle">${p.date}</text>
+        ${isLast ? `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="7" fill="rgba(10,132,255,0.22)" />` : ''}
+        <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${isLast ? 3.5 : 2.5}" fill="#0a84ff" stroke="#000000" stroke-width="1.5" />
+        ${showLabel ? `<text x="${p.x.toFixed(1)}" y="${(p.y - 8).toFixed(1)}" fill="${isLast ? '#ffffff' : 'rgba(235,235,245,0.68)'}" font-size="10" font-family="ui-monospace,Menlo,monospace" font-weight="${isLast ? 600 : 400}" text-anchor="middle">${p.kg.toFixed(1)}</text>` : ''}
+        <text x="${p.x.toFixed(1)}" y="${H - 6}" fill="rgba(235,235,245,0.55)" font-size="9" font-family="ui-monospace,Menlo,monospace" text-anchor="middle">${p.date}</text>
       `;
     }).join('');
 
@@ -1083,13 +1083,13 @@
       <svg viewBox="0 0 ${W} ${H}" width="100%" height="136" style="display:block;">
         <defs>
           <linearGradient id="weightAreaGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#58a6ff" stop-opacity="0.16" />
-            <stop offset="100%" stop-color="#58a6ff" stop-opacity="0" />
+            <stop offset="0%" stop-color="#0a84ff" stop-opacity="0.22" />
+            <stop offset="100%" stop-color="#0a84ff" stop-opacity="0" />
           </linearGradient>
         </defs>
         ${gridLines}
         <path d="${areaPath}" fill="url(#weightAreaGrad)" />
-        <path d="${linePath}" fill="none" stroke="#58a6ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="${linePath}" fill="none" stroke="#0a84ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
         ${dots}
       </svg>
     `;
@@ -1106,7 +1106,7 @@
         <button type="button" class="row-icon-btn" data-pedit="${esc(p.id)}" title="修改" aria-label="修改">${ICO.edit}</button>
         <button type="button" class="row-icon-btn" data-pdel="${esc(p.id)}" title="删除" aria-label="删除">${ICO.x}</button>
       </div>
-    `).join('') || '<div class="muted small">暂无置顶备忘</div>';
+    `).join('') || '<div class="muted small empty-row">暂无置顶备忘</div>';
   }
 
   function renderInbox() {
@@ -1289,7 +1289,12 @@
     document.querySelectorAll('.nav-item').forEach((btn) => {
       btn.addEventListener('click', () => {
         currentTab = btn.dataset.tab;
-        document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b === btn));
+        document.querySelectorAll('.nav-item').forEach((b) => {
+          const isCur = b === btn;
+          b.classList.toggle('active', isCur);
+          if (isCur) b.setAttribute('aria-current', 'page');
+          else b.removeAttribute('aria-current');
+        });
         document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === `tab-${currentTab}`));
         document.getElementById('chatComposer').classList.toggle('hidden', currentTab !== 'inbox');
         document.getElementById('mainContainer').classList.toggle('chat-mode', currentTab === 'inbox');
@@ -1928,7 +1933,7 @@
         ...(photoPath ? { photoPath } : {})
       });
       inboxInput.value = '';
-      inboxInput.style.height = '36px';
+      inboxInput.style.height = '38px';
       pendingChatPhoto = null;
       document.getElementById('pendingPhotoBar').classList.add('hidden');
       saveLocalState();
