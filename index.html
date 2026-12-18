@@ -8,11 +8,11 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="佐哥 OS" />
   <title>佐哥 OS · 个人生活控制台</title>
-  <link rel="manifest" href="./manifest.webmanifest?v=5.7" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=5.7" />
-  <link rel="apple-touch-icon" href="./icons/icon-192.png?v=5.7" />
+  <link rel="manifest" href="./manifest.webmanifest?v=6.0" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=6.0" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png?v=6.0" />
   <script>if(/;\s*wv\)|Android/i.test(navigator.userAgent))document.documentElement.classList.add('native-webview');</script>
-  <link rel="stylesheet" href="./styles.css?v=5.7" />
+  <link rel="stylesheet" href="./styles.css?v=6.0" />
 </head>
 <body>
   <!-- 顶部 Liquid Glass 工具栏（Functional Layer） -->
@@ -23,8 +23,8 @@
       </div>
       <div class="brand-meta">
         <div class="brand-title">
-          <span>佐哥 OS</span>
-          <button type="button" class="ver-tag mono" id="appVersion" title="点击检查并强制更新前端版本">V5.7</button>
+          <span id="greeting">佐哥 OS</span>
+          <button type="button" class="ver-tag mono" id="appVersion" title="点击检查并强制更新前端版本">V6.0</button>
         </div>
         <div class="brand-sub mono" id="headerDate">加载中</div>
       </div>
@@ -60,6 +60,7 @@
     <section class="tab-panel active" id="tab-today">
       <div class="page-head">
         <h1 class="page-large-title">今日</h1>
+        <button type="button" class="btn-mini btn-mini-tinted" id="btnReport"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10m8 10V4m8 16v-7"/></svg>生活周报</button>
       </div>
 
       <!-- 此刻时段 -->
@@ -68,8 +69,10 @@
           <span class="slot-meta mono" id="nowBadge"><span class="live-dot"></span>此刻</span>
           <span class="hero-clock mono" id="liveClock">--:--</span>
         </div>
-        <h2 class="hero-title" id="nowTitle">加载今日时间轴</h2>
-        <div class="hero-loc" id="nowLocation"></div>
+        <div class="now-heading">
+          <div><h2 class="hero-title" id="nowTitle">加载今日时间轴</h2><span class="hero-loc" id="nowLocation"></span></div>
+          <button type="button" id="btnFocus" class="btn-mini btn-mini-prominent">开始专注</button>
+        </div>
         <div class="slot-progress-wrap" id="slotProgressWrap">
           <div class="slot-progress-meta mono">
             <span id="slotRemainText">计算本时段剩余时间</span>
@@ -85,7 +88,26 @@
         <div class="schedule-drawer hidden" id="scheduleDrawer"></div>
       </div>
 
-      <!-- 完成度弧环与连续守约 -->
+      <!-- 今日必做（iOS Inset Grouped List） -->
+      <div class="card card-list-wrap">
+        <div class="card-head card-head-pad">
+          <span class="card-title">今日任务 <span class="badge-count mono" id="taskProgress">0/0</span></span>
+          <div class="head-right">
+            <button type="button" class="link-btn muted-link" id="btnArchiveDoneTasks">归档</button>
+            <button type="button" class="btn-mini btn-mini-tinted" id="btnOpenTaskSheet">+ 添加</button>
+          </div>
+        </div>
+        <div class="progress-bar progress-inset"><div class="progress-fill" id="taskBar"></div></div>
+        <div class="grouped-list" id="taskList"></div>
+      </div>
+
+      <div class="day-actions">
+        <button type="button" id="quickExpense"><span>今日餐费余</span><strong id="quickBalance">—</strong><span>记一笔 ＋</span></button>
+        <button type="button" id="quickWorkout"><span>本周运动</span><strong id="quickCount">—</strong><span>打卡 ＋</span></button>
+        <button type="button" id="quickFocus"><span>今日专注</span><strong id="focusTotal">—</strong><span id="focusLink">开始专注 ›</span></button>
+      </div>
+
+      <!-- 完成度弧环与连续记录 -->
       <div class="card score-card">
         <div class="score-left">
           <div class="score-ring-wrap">
@@ -101,7 +123,7 @@
           </div>
         </div>
         <div class="score-right">
-          <div class="streak-num mono"><span id="streakDays">0</span> 天连胜</div>
+          <div class="streak-num mono">连续 <span id="streakDays">0</span> 天</div>
           <div class="muted small mono">最高 <span id="streakBest">0</span> 天</div>
           <button type="button" class="btn-mini btn-mini-prominent mt-8" id="btnCheckinDay">今日结算</button>
         </div>
@@ -119,29 +141,16 @@
       <!-- 近期死线 -->
       <div class="card">
         <div class="card-head">
-          <span class="card-title">近期死线</span>
-          <span class="muted small mono">P0 优先</span>
+          <span class="card-title">近期截止</span>
+          <span class="muted small mono">按日期排序</span>
         </div>
         <div class="deadline-strip" id="deadlineList"></div>
-      </div>
-
-      <!-- 今日必做（iOS Inset Grouped List） -->
-      <div class="card card-list-wrap">
-        <div class="card-head card-head-pad">
-          <span class="card-title">今日必做 <span class="badge-count mono" id="taskProgress">0/0</span></span>
-          <div class="head-right">
-            <button type="button" class="link-btn muted-link" id="btnArchiveDoneTasks">归档</button>
-            <button type="button" class="btn-mini btn-mini-tinted" id="btnOpenTaskSheet">+ 添加</button>
-          </div>
-        </div>
-        <div class="progress-bar progress-inset"><div class="progress-fill" id="taskBar"></div></div>
-        <div class="grouped-list" id="taskList"></div>
       </div>
 
       <!-- 今日红线 -->
       <div class="card">
         <div class="card-head">
-          <span class="card-title">今日红线</span>
+          <span class="card-title">今日习惯</span>
           <span class="muted small mono" id="redlineCount">0 / 4</span>
         </div>
         <div class="redline-grid" id="redlineGrid"></div>
@@ -194,6 +203,20 @@
         </button>
       </div>
 
+      <!-- 收支流水 -->
+      <div class="card card-list-wrap">
+        <div class="card-head card-head-pad">
+          <span class="card-title">收支流水</span>
+          <div class="seg-tabs" id="walletFilterTabs">
+            <button type="button" class="seg-btn active" data-scope="week">本周收支</button>
+            <button type="button" class="seg-btn" data-scope="month">本月支出</button>
+          </div>
+        </div>
+        <div class="month-summary hidden" id="monthSummary"></div>
+        <div class="grouped-list" id="expenseList"></div>
+        <button type="button" class="link-btn hidden" id="btnAllEntries"></button>
+      </div>
+
       <!-- 心愿清单 -->
       <div class="card">
         <div class="card-head">
@@ -224,25 +247,14 @@
         </div>
       </div>
 
-      <!-- 收支流水 -->
-      <div class="card card-list-wrap">
-        <div class="card-head card-head-pad">
-          <span class="card-title">收支流水</span>
-          <div class="seg-tabs" id="walletFilterTabs">
-            <button type="button" class="seg-btn active" data-scope="week">本周收支</button>
-            <button type="button" class="seg-btn" data-scope="month">本月支出</button>
-          </div>
-        </div>
-        <div class="month-summary hidden" id="monthSummary"></div>
-        <div class="grouped-list" id="expenseList"></div>
-      </div>
     </section>
 
     <!-- ==================== TAB 3: 减脂 ==================== -->
     <section class="tab-panel" id="tab-fitness">
       <div class="page-head">
         <h1 class="page-large-title">减脂</h1>
-        <button type="button" class="btn-mini btn-mini-prominent" id="btnOpenWeightSheet">+ 记今日体重</button>
+        <div class="head-right"><button type="button" class="btn-mini btn-mini-tinted" id="btnOpenWeightSheet">记体重</button>
+          <button type="button" class="btn-mini btn-mini-prominent" id="btnWorkoutTop">＋ 运动打卡</button></div>
       </div>
 
       <!-- 体重曲线 -->
@@ -259,6 +271,7 @@
         </div>
         <div class="progress-bar mt-16"><div class="progress-fill fill-positive" id="weightBar"></div></div>
         <div class="chart-wrap" id="weightChartWrap"></div>
+        <div id="weightMean" class="small muted"></div>
       </div>
 
       <!-- 近 14 天吃动日历 -->
@@ -334,11 +347,11 @@
     <section class="tab-panel chat-panel" id="tab-inbox">
       <h1 class="sr-only">速记</h1>
 
-      <!-- 常驻吸顶控制坞：待整理/已入日记随时切换 + 置顶备忘 -->
+      <!-- 常驻吸顶控制坞：待整理/已归档随时切换 + 置顶备忘 -->
       <div class="card pinned-bar-card glass">
         <div class="seg-tabs seg-tabs-full" id="inboxFilterTabs">
           <button type="button" class="seg-btn active" data-filter="active">待整理 (<span id="inboxActiveCnt" class="mono">0</span>)</button>
-          <button type="button" class="seg-btn" data-filter="archived">已入日记 (<span id="inboxArchivedCnt" class="mono">0</span>)</button>
+          <button type="button" class="seg-btn" data-filter="archived">已归档 (<span id="inboxArchivedCnt" class="mono">0</span>)</button>
         </div>
         <div class="card-head clickable inbox-dock-pin" id="btnTogglePinnedBar">
           <span class="card-title">
@@ -417,19 +430,55 @@
 
   <!-- ==================== Apple Sheets（底部弹出抽屉） ==================== -->
 
-  <!-- 抽屉：添加今日任务 -->
+  <!-- 计时中的会话只保存在本设备 -->
+  <div class="sheet-backdrop hidden" id="sheetFocus" role="dialog" aria-modal="true" aria-labelledby="focusTitle">
+    <div class="sheet-box">
+      <div class="sheet-handle"></div>
+      <div class="card-head"><span class="card-title" id="focusTitle">专注计时</span><button class="link-btn" type="button" data-close="sheetFocus">收起</button></div>
+      <form id="focusForm" class="settings-form">
+        <label>关联任务<select id="focusTask"></select></label>
+        <div class="date-row" id="focusPresets"><button type="button" class="btn-mini">25</button><button type="button" class="btn-mini">45</button><button type="button" class="btn-mini">60</button><button type="button" class="btn-mini">90</button></div>
+        <label>分钟 · 填 0 使用正计时<input type="number" id="focusMinutes" min="0" max="240" value="45" inputmode="numeric" required /></label>
+        <button type="submit" class="btn-primary">开始专注</button>
+      </form>
+      <div id="focusRunning" class="hidden">
+        <div id="focusSubject"></div><div class="mono" id="focusClock" role="timer"></div>
+        <div id="focusStatus" class="muted small"></div>
+        <label class="focus-check" id="focusCheck"><input type="checkbox" id="focusDone" />同时完成关联任务</label>
+        <div class="modal-btns"><button type="button" class="btn-ghost" id="focusPause">暂停</button><button type="button" class="btn-primary" id="focusSave">结束并保存</button></div>
+        <button type="button" class="link-btn" id="focusDiscard">放弃本次</button>
+      </div>
+      <div class="focus-note muted small">收起或锁屏后按时间差计时，回到这里保存。锁屏不推送提醒。</div>
+    </div>
+  </div>
+
+  <div class="sheet-backdrop hidden" id="sheetReport" role="dialog" aria-modal="true" aria-labelledby="reportTitle">
+    <div class="sheet-box">
+      <div class="sheet-handle"></div>
+      <div class="card-head"><span class="card-title" id="reportTitle">生活周报</span><button type="button" class="link-btn" data-close="sheetReport">关闭</button></div>
+      <div class="card-head"><strong id="reportPeriod"></strong><div class="seg-tabs" id="reportTabs"><button type="button" class="seg-btn" data-week="-1">上周</button><button type="button" class="seg-btn" data-week="0">本周</button></div></div>
+      <div id="reportContent"></div>
+    </div>
+  </div>
+
+  <!-- 抽屉：任务安排 -->
   <div class="sheet-backdrop hidden" id="sheetTask">
     <div class="sheet-box">
       <div class="sheet-handle"></div>
       <div class="card-head">
-        <span class="card-title">添加今日任务</span>
+        <span class="card-title" id="taskSheetTitle">添加任务</span>
         <button type="button" class="icon-btn" data-close="sheetTask" aria-label="关闭"><svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
       <form id="formAddTask" class="settings-form">
         <label>任务内容<input type="text" id="inputNewTask" placeholder="输入今日待办" maxlength="100" required /></label>
+        <div class="date-row" id="taskDates">
+          <button type="button" class="btn-mini" data-offset="0">今天</button>
+          <button type="button" class="btn-mini" data-offset="1">明天</button>
+          <input type="date" id="taskDate" aria-label="任务日期，凌晨四点切日" required />
+        </div>
         <label>标签
           <select id="inputNewTaskTag">
-            <option value="今日">今日</option>
+            <option value="">无标签</option>
             <option value="P0">P0</option>
             <option value="期末">期末</option>
             <option value="课设">课设</option>
@@ -437,7 +486,7 @@
             <option value="效率">效率</option>
           </select>
         </label>
-        <button type="submit" class="btn-primary btn-full mt-8">添加任务</button>
+        <button type="submit" class="btn-primary btn-full mt-8" id="taskSubmit">添加任务</button>
       </form>
     </div>
   </div>
@@ -452,8 +501,12 @@
       </div>
       <form id="formAddExpense" class="settings-form">
         <label>金额 (¥)<input type="number" inputmode="decimal" step="0.01" min="0.01" id="expAmount" placeholder="13.50" required /></label>
-        <label>吃了什么 / 花哪了<input type="text" id="expLabel" placeholder="午饭：瘦肉、青菜、半份饭" maxlength="60" required /></label>
-        <label>分类
+        <div id="mealChoices" class="date-row" aria-label="餐别">
+          <button type="button" class="btn-mini">早餐</button><button type="button" class="btn-mini">午饭</button>
+          <button type="button" class="btn-mini">晚饭</button><button type="button" class="btn-mini">加餐</button>
+        </div>
+        <input type="text" aria-label="支出说明（选填）" id="expLabel" placeholder="备注（选填）" maxlength="60" />
+        <label class="exp-category">分类
           <select id="expCat">
             <option value="餐饮">餐饮（同步到减脂页）</option>
             <option value="日用">日用</option>
@@ -758,12 +811,13 @@
     <div class="lightbox-cap mono" id="lightboxCap"></div>
   </div>
 
-  <!-- Toast 轻提示（支持 5 秒内一键撤销） -->
+  <div id="noticeToast" role="status" class="toast glass hidden"></div>
+  <!-- 撤销提示不受普通同步消息影响 -->
   <div class="toast glass hidden" id="toast" role="status" aria-live="polite">
     <span id="toastText"></span>
     <button type="button" class="toast-undo-btn hidden" id="toastUndoBtn">撤销</button>
   </div>
 
-  <script src="./app.js?v=5.7"></script>
+  <script src="./app.js?v=6.0"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 /* ==========================================================
-   佐哥 OS · V5.2 Apple HIG + Liquid Glass + Pro Max UX
+   佐哥 OS · V6.0 Apple HIG + Liquid Glass + Pro Max UX
    Two-layer architecture:
    - Content layer: opaque iOS Grouped surfaces (#000 / #1c1c1e,
      Light #f2f2f7 / #fff) with 0.5px inset separators & top bevel.
@@ -1501,6 +1501,98 @@ select option { background: var(--bg-cell); color: var(--label); }
 .toast-undo-btn:active { opacity: 0.7; }
 
 /* ========== Apple 无障碍系统偏好适配 ========== */
+/* V6 · 每页只在关键操作和主卡上着色 */
+:root { --tint: 38, 125, 244; }
+:root[data-theme="light"] { color-scheme: light; }
+body[data-page="wallet"] { --accent: #20b48c; --accent-fill: #007859; --accent-text: #00694e; --tint: 35, 191, 147; }
+body[data-page="fitness"] { --accent: #f59439; --accent-fill: #b34b0c; --accent-text: #9c4106; --tint: 248, 145, 62; }
+body[data-page="inbox"] { --accent: #9974eb; --accent-fill: #7041cf; --accent-text: #6742b1; --tint: 154, 118, 240; }
+:root[data-theme="dark"] body[data-page="wallet"] { --accent-text: #62e3b9; }
+:root[data-theme="dark"] body[data-page="fitness"] { --accent-text: #ffb16c; }
+:root[data-theme="dark"] body[data-page="inbox"] { --accent-text: #c1a5ff; }
+.btn-mini-tinted, .date-row [aria-pressed="true"] { background: rgba(var(--tint), .15); color: var(--accent-text); }
+.hero-card, .wallet-hero, .fitness-hero {
+  background: linear-gradient(125deg, rgba(var(--tint), .15), transparent 83%), var(--bg-cell);
+}
+.hero-card { padding: 13px 16px 9px; }
+.now-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.now-heading > div { min-width: 0; overflow-wrap: anywhere; }
+.hero-title { display: inline; margin-right: 6px; font-size: 21px; }
+.hero-clock { font-size: 19px; }
+.hero-rule { padding: 0; background: none; font-size: 14px; }
+.hero-rule:empty, .hero-loc:empty { display: none; }
+.hero-footer { margin-top: 4px; gap: 6px; }
+.hero-footer .link-btn { font-size: 13px; }
+.next-slot { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#btnFocus { min-height: 36px; min-width: 88px; font-variant-numeric: tabular-nums; }
+.day-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.day-actions button {
+  display: grid; justify-items: start; align-content: start; gap: 5px; text-align: left;
+  padding: 12px; border-radius: 17px; background: var(--bg-cell); border: 0; cursor: pointer;
+  font: 12px/1.4 var(--font); color: var(--label-2); transition: transform var(--dur-fast);
+}
+.day-actions button:active { transform: scale(.96); }
+.day-actions strong { color: var(--label); font-size: clamp(15px, 4.3vw, 18px); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.day-actions span:last-child { color: var(--accent-text); }
+#quickExpense span:last-child { color: #007753; }
+#quickWorkout span:last-child { color: #a64709; }
+:root[data-theme="dark"] #quickExpense span:last-child { color: #62e3b9; }
+:root[data-theme="dark"] #quickWorkout span:last-child { color: #ffb16c; }
+.day-actions strong.over-budget, #focusDiscard { color: var(--red); }
+.task-item { gap: 7px; }
+.task-text, .future-row span, .exp-info, #focusSubject { min-width: 0; overflow-wrap: anywhere; }
+.future-list { padding: 4px 16px; font-size: 13px; color: var(--label-2); }
+.future-list summary { cursor: pointer; padding: 8px 0; }
+.future-row { display: flex; align-items: center; gap: 8px; }
+.future-row span { flex: 1; color: var(--label); }
+.future-row .row-icon-btn, .bubble-actions .row-icon-btn { width: 38px; height: 38px; flex-shrink: 0; }
+#btnAllEntries { display: block; margin: 2px auto; font-size: 14px; }
+#weightMean { margin-top: 10px; text-align: center; }
+.bubble-actions { align-items: center; margin: 0; }
+.bubble-actions .link-btn { font-size: 12px; color: var(--label-2); }
+.date-row { display: flex; gap: 8px; align-items: center; }
+.date-row button { min-height: 38px; flex: 1; padding: 0 8px; border-radius: 12px; }
+.date-row input { min-width: 0; max-width: 51%; }
+#formAddExpense { gap: 10px; }
+#expAmount { font-size: 26px; font-weight: 600; height: 52px; }
+.settings-form .exp-photo-btn { flex-direction: row; align-items: center; }
+.settings-form .exp-category { flex-direction: row; align-items: center; gap: 18px; }
+.exp-category select { min-width: 0; flex: 1; }
+#btnSubmitExpense { position: sticky; bottom: 0; margin-top: 0; }
+#focusRunning, .focus-note { text-align: center; }
+#focusSubject { font-size: 18px; font-weight: 600; }
+#focusClock { font-size: clamp(50px, 14vw, 72px); font-weight: 600; letter-spacing: -.04em; color: var(--accent-text); }
+.focus-check { display: flex; justify-content: center; align-items: center; gap: 10px; min-height: 44px; }
+#focusDone { min-height: 20px; width: 20px; height: 20px; accent-color: var(--accent-fill); }
+#focusDiscard, .focus-note { margin-top: 14px; font-size: 13px; }
+#focusPause:disabled { opacity: .5; }
+.report-chart { border-radius: var(--radius-md); padding: 14px; background: rgba(var(--tint), .1); }
+.report-chart strong { display: block; font-size: 24px; }
+.report-bars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin-top: 8px; min-height: 100px; }
+.report-bars > div { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 5px; color: var(--label-2); font-size: 12px; }
+.report-bars small { font-size: 11px; text-align: center; }
+.report-bars i { width: 52%; border-radius: 5px; background: var(--accent); min-height: 2px; }
+.report-row { display: flex; justify-content: space-between; border-bottom: .5px solid var(--separator); padding: 12px 0; }
+.toast { white-space: normal; overflow-wrap: anywhere; }
+#noticeToast { pointer-events: none; }
+body:has(#toast:not(.hidden)) #noticeToast { top: calc(117px + var(--safe-top)); }
+@media (max-height: 550px) {
+  #sheetExpense .sheet-box { max-height: 96dvh; padding-block: 6px calc(10px + var(--safe-bottom)); }
+  #sheetExpense .sheet-handle { margin-bottom: 4px; }
+  #sheetExpense .card-head { margin-bottom: 4px; }
+  #formAddExpense { gap: 6px; }
+  #formAddExpense .exp-field-label { display: none; }
+  #expAmount { height: 44px; }
+}
+@media (max-width: 370px) {
+  .day-actions button { padding: 10px 8px; }
+  .card-head, .head-right { gap: 4px; }
+  .btn-mini { padding-inline: 9px; }
+  .task-item { padding-inline: 12px; gap: 5px; }
+  .score-card { gap: 6px; }
+  .card-title { font-size: 15px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

@@ -111,7 +111,7 @@
       bodyCheck: { photos: [] }
     },
     inbox: [
-      { id: 'ai-demo', role: 'ai', author: 'AI 管家', time: `${todayStr()} 09:00`, tag: 'AI回复', archived: false, text: '已进入 V5.2 对话流，支持下拉关闭抽屉、删错 5 秒撤销、体重曲线点选与深浅双主题。' }
+      { id: 'ai-demo', role: 'ai', author: 'AI 管家', time: `${todayStr()} 09:00`, tag: 'AI回复', archived: false, text: '有计划就点消息下方的「转任务」，选好日期后会出现在今日页。' }
     ]
   };
 
@@ -120,7 +120,18 @@
   let remoteSha = localStorage.getItem(SHA_KEY) || '';
   let isDirty = localStorage.getItem(DIRTY_KEY) === '1';
   let pushTimer = null;
+  let pushing = false;
+  let revision = 0;
   let toastTimer = null;
+  let noticeTimer = null;
+  let allEntries = false;
+  let editingTaskId = null;
+  let sourceNoteId = null;
+  const el = (id) => document.getElementById(id);
+  const newId = () => window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const localKey = (name) => `zuoge_os_${name}_${cfg.token ? JSON.stringify([cfg.owner, cfg.repo, cfg.path]) : 'demo'}`;
+  let focus = null;
+  let focusTicker = null;
 
   let currentTab = 'today';
   let walletScope = 'week';
@@ -288,6 +299,8 @@
   function normalizeState(raw) {
     const s = raw || structuredClone(DEMO_STATE);
     s.streak = s.streak || { currentDays: 0, bestDays: 0, lastCheckDate: '', history: [] };
+    s.streak.history = s.streak.history || [];
+    s.focusSessions = s.focusSessions || [];
     s.tasks = (s.tasks || []).map((t) => ({ archived: false, ...t }));
     s.finance = s.finance || { weekStart: todayStr(), weeklyIncome: 368, weeklyBudget: 245, dailyLimit: 33, savingsPool: 0, wishlist: [], subscriptions: [], debts: [], incomes: [], expenses: [], monthlyArchive: {} };
     s.finance.savingsPool = Number(s.finance.savingsPool || 0);
@@ -304,6 +317,7 @@
     if (!s.fitness.workouts) {
       s.fitness.workouts = (s.fitness.climbs || []).map((c) => ({ id: c.id, date: c.date, time: c.time || '', type: '健身房爬坡', mins: 40, note: c.note || '' }));
     }
+    s.fitness.pastWorkouts = s.fitness.pastWorkouts || [];
     s.fitness.measurements = s.fitness.measurements || [];
     s.fitness.mealPhotos = s.fitness.mealPhotos || [];
     s.pinnedMemos = s.pinnedMemos || [];
@@ -347,7 +361,19 @@
     }
   }
 
-  function saveCfg(next) { cfg = next; localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); }
+  function saveCfg(next) {
+    const scope = localKey('draft');
+    cfg = next;
+    localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+    if (scope !== localKey('draft')) {
+      clearTimeout(pushTimer);
+      remoteSha = '';
+      localStorage.removeItem(SHA_KEY);
+      isDirty = false;
+      localStorage.setItem(DIRTY_KEY, '0');
+      restoreDeviceState();
+    }
+  }
 
   function loadLocalState() {
     try { const raw = localStorage.getItem(DATA_KEY); return raw ? JSON.parse(raw) : null; }
@@ -360,6 +386,7 @@
     state.updatedBy = 'Phone-PWA';
     localStorage.setItem(DATA_KEY, JSON.stringify(state));
     if (markDirty) {
+      revision++;
       isDirty = true;
       localStorage.setItem(DIRTY_KEY, '1');
       updateSyncUI('dirty', cfg.token ? '待同步' : '本地');
@@ -393,19 +420,24 @@
   }
 
   function showToast(msg, undoFn = null) {
-    const el = document.getElementById('toast');
-    const txt = document.getElementById('toastText');
-    const undoBtn = document.getElementById('toastUndoBtn');
-    if (txt) txt.textContent = msg;
-    else el.textContent = msg;
-    pendingUndoFn = typeof undoFn === 'function' ? undoFn : null;
-    if (undoBtn) undoBtn.classList.toggle('hidden', !pendingUndoFn);
-    el.classList.remove('hidden');
+    if (!undoFn) {
+      const notice = document.getElementById('noticeToast');
+      notice.textContent = msg;
+      notice.classList.remove('hidden');
+      clearTimeout(noticeTimer);
+      noticeTimer = setTimeout(() => notice.classList.add('hidden'), 2400);
+      return;
+    }
+    document.getElementById('noticeToast').classList.add('hidden');
+    el('toastText').textContent = msg;
+    pendingUndoFn = undoFn;
+    el('toastUndoBtn').classList.remove('hidden');
+    el('toast').classList.remove('hidden');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
-      el.classList.add('hidden');
+      el('toast').classList.add('hidden');
       pendingUndoFn = null;
-    }, pendingUndoFn ? 5000 : 2400);
+    }, 5000);
   }
 
   function openSheet(id) {
@@ -417,6 +449,7 @@
       box.classList.remove('dragging');
     }
     backdrop.classList.remove('hidden');
+    if (box) box.scrollTop = 0;
   }
   function closeSheet(id) {
     const backdrop = document.getElementById(id);
@@ -455,8 +488,9 @@
     return `https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/${cfg.path}`;
   }
 
-  async function pullFromGitHub(silent = false) {
+  async function pullFromGitHub(silent = false, retry = true) {
     if (!cfg.token) { updateSyncUI('', '演示模式'); return false; }
+    const scope = localKey('draft');
     updateSyncUI('syncing', '拉取中...');
     try {
       const resp = await fetch(`${apiUrl()}?ref=main&_t=${Date.now()}`, {
@@ -464,16 +498,19 @@
       });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const json = await resp.json();
+      if (scope !== localKey('draft')) return false;
       const remoteObj = normalizeState(JSON.parse(decodeBase64UTF8(json.content)));
+      const sameBase = remoteSha && json.sha === remoteSha;
       remoteSha = json.sha;
       localStorage.setItem(SHA_KEY, remoteSha);
 
       if (isDirty) {
-        state = mergeStates(remoteObj, state);
+        // 同一基线直接提交离线快照，避免合并旧列表时把本地删除的项加回来。
+        if (!sameBase) state = mergeStates(remoteObj, state);
         rolloverDayIfNeeded(false);
         localStorage.setItem(DATA_KEY, JSON.stringify(state));
         renderAll();
-        await pushToGitHub('sync(phone): 合并离线打卡与记账');
+        await pushToGitHub('sync(phone): 合并离线打卡与记账', retry);
       } else {
         state = remoteObj;
         const rolled = rolloverDayIfNeeded(false);
@@ -518,7 +555,11 @@
     if (local.finance?.debts?.every((d) => d.paid)) merged.finance.debts = local.finance.debts;
 
     merged.fitness.weights = dedup(remote.fitness?.weights, local.fitness?.weights, (w) => w.date).sort((a, b) => a.date.localeCompare(b.date));
-    merged.fitness.workouts = dedup(remote.fitness?.workouts, local.fitness?.workouts, (w) => w.id);
+    merged.focusSessions = dedup(remote.focusSessions, local.focusSessions, (v) => v.id);
+    merged.fitness.pastWorkouts = dedup(remote.fitness?.pastWorkouts, local.fitness?.pastWorkouts, (v) => v.id);
+    const pastIds = new Set(merged.fitness.pastWorkouts.map(w => w.id));
+    merged.fitness.workouts = dedup(remote.fitness?.workouts, local.fitness?.workouts, (w) => w.id)
+      .filter(w => !pastIds.has(w.id));
     merged.fitness.measurements = dedup(remote.fitness?.measurements, local.fitness?.measurements, (m) => m.date).sort((a, b) => a.date.localeCompare(b.date));
     merged.fitness.mealPhotos = dedup(remote.fitness?.mealPhotos, local.fitness?.mealPhotos, (p) => p.id);
 
@@ -555,7 +596,11 @@
     if (local.fitness?.trainingPlan?.activeStage) merged.fitness.trainingPlan = local.fitness.trainingPlan;
     merged.inbox = dedupMono(remote.inbox, local.inbox, (i) => i.id);
     merged.tasks = dedupMono(remote.tasks, local.tasks, (t) => t.id);
-    if ((local.streak?.currentDays || 0) >= (remote.streak?.currentDays || 0)) merged.streak = local.streak;
+    const recent = (local.streak?.lastCheckDate || '') > (remote.streak?.lastCheckDate || '') ? local : remote;
+    merged.streak = { ...recent.streak,
+      bestDays: Math.max(local.streak?.bestDays || 0, remote.streak?.bestDays || 0),
+      history: dedup(remote.streak?.history, local.streak?.history, (v) => v.date)
+    };
     if (local.redlines?.date === logicalTodayStr()) merged.redlines = local.redlines;
     return merged;
   }
@@ -566,8 +611,12 @@
     pushTimer = setTimeout(() => pushToGitHub('sync(phone): 更新手机打卡/记账/速记'), 1400);
   }
 
-  async function pushToGitHub(commitMsg) {
-    if (!cfg.token) return;
+  async function pushToGitHub(commitMsg, retry = true) {
+    if (!cfg.token || !isDirty || pushing) return;
+    clearTimeout(pushTimer);
+    pushing = true;
+    const scope = localKey('draft');
+    const sentRevision = revision;
     updateSyncUI('syncing', '同步中...');
     try {
       const body = {
@@ -586,15 +635,21 @@
         },
         body: JSON.stringify(body)
       });
-      if (resp.status === 409 || resp.status === 422) {
+      if (scope !== localKey('draft')) return;
+      if (retry && (resp.status === 409 || resp.status === 422)) {
         showToast('检测到远端更新，自动合并中');
-        await pullFromGitHub(true);
-        return;
+        return pullFromGitHub(true, false);
       }
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const resJson = await resp.json();
+      if (scope !== localKey('draft')) return;
       remoteSha = resJson.content?.sha || remoteSha;
       localStorage.setItem(SHA_KEY, remoteSha);
+      if (sentRevision !== revision) {
+        updateSyncUI('dirty', '待同步');
+        schedulePush();
+        return;
+      }
       isDirty = false;
       localStorage.setItem(DIRTY_KEY, '0');
       updateSyncUI('synced', '已同步');
@@ -602,6 +657,8 @@
     } catch (err) {
       updateSyncUI('dirty', '离线待同步');
       showToast(`暂存本地（${err.message}）`);
+    } finally {
+      pushing = false;
     }
   }
 
@@ -617,7 +674,7 @@
       changed = true;
     }
     (state.tasks || []).forEach((t) => {
-      if (t.done && !t.archived && t.date && t.date < lToday) { t.archived = true; changed = true; }
+      if (t.done && !t.archived && (t.completedDate || t.date) < lToday) { t.archived = true; changed = true; }
     });
     if (changed && autoSave) saveLocalState(true);
     return changed;
@@ -633,31 +690,38 @@
     return (state.tasks || []).filter((t) => !t.archived && t.date && t.date > lToday);
   }
 
+  function expensesOn(date) {
+    const fin = state.finance;
+    return [...(fin.monthlyArchive[monthKey(date)] || []), ...fin.expenses].filter(e => e.date === date);
+  }
+
   function calcTodayProgress() {
-    const activeTasks = getTodayActiveTasks();
+    const todayKey = logicalTodayStr();
+    const activeTasks = state.tasks.filter(t => t.archived
+      ? t.done && t.completedDate === todayKey
+      : !t.date || t.date <= todayKey);
     const doneTasks = activeTasks.filter((t) => t.done).length;
     const rItems = state.redlines?.items || [];
     const doneRedlines = rItems.filter((r) => r.done).length;
-    const totalUnits = activeTasks.length + rItems.length;
-    const pct = totalUnits ? Math.round(((doneTasks + doneRedlines) / totalUnits) * 100) : 0;
+    // 习惯不能代替任务；兼容旧的结算记录，保留 pct 字段。
+    const pct = activeTasks.length ? Math.round(doneTasks / activeTasks.length * 100) : 0;
 
     const today = todayStr();
-    const todaySpent = (state.finance?.expenses || [])
-      .filter((e) => e.date === today && e.cat === '餐饮')
+    const todaySpent = expensesOn(today)
+      .filter((e) => e.cat === '餐饮')
       .reduce((s, e) => s + Number(e.amount || 0), 0);
     const budgetOk = todaySpent <= Number(state.finance?.dailyLimit || 33);
 
-    let label = '稳步推进中';
-    if (pct >= 100 && budgetOk) label = '今日全部达成';
-    else if (pct >= 75) label = '状态很稳';
-    else if (pct >= 40) label = '进行中';
-
+    const label = !activeTasks.length ? '暂无任务' : pct === 100 ? '任务已完成' : `任务 ${doneTasks}/${activeTasks.length}`;
     return { pct, label, doneTasks, totalTasks: activeTasks.length, doneRedlines, totalRedlines: rItems.length, budgetOk };
   }
 
   // ========== 渲染模块 ==========
   function renderHeader() {
     const d = new Date();
+    const hour = d.getHours();
+    el('greeting').textContent = hour < 6 ? '夜深了' : hour < 12 ? '上午好' : hour < 14 ? '中午好' : hour < 18 ? '下午好' : '晚上好';
+    el('greeting').textContent += '，佐哥';
     const weeks = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
     document.getElementById('headerDate').textContent = `${d.getMonth() + 1}月${d.getDate()}日 · ${weeks[d.getDay()]}`;
   }
@@ -685,9 +749,16 @@
     document.getElementById('liveClock').textContent = nowTimeStr();
     const list = state.schedule || [];
     const { idx, slot, isGap } = findCurrentSlot();
+    el('btnToggleSchedule').classList.toggle('hidden', !slot);
     const card = document.getElementById('nowCard');
     card.className = 'card hero-card';
-    if (!slot) return;
+    if (!slot) {
+      el('nowTitle').textContent = '自由安排';
+      el('nowBadge').textContent = '此刻';
+      ['nowLocation','nowRule','nextSlotText','scheduleDrawer'].forEach(id => { el(id).textContent = ''; });
+      el('slotProgressWrap').classList.add('hidden');
+      return;
+    }
 
     card.classList.add(`tag-${slot.tag || 'focus'}`);
     document.getElementById('nowBadge').innerHTML = `<span class="live-dot"></span>${esc(isGap ? `即将开始 · ${slot.start}–${slot.end}` : `${slot.start} – ${slot.end}`)}`;
@@ -741,9 +812,9 @@
     }
     document.getElementById('rankBadge').textContent = pr.label;
     document.getElementById('scoreBreakdown').textContent =
-      `任务 ${pr.doneTasks}/${pr.totalTasks} · 红线 ${pr.doneRedlines}/${pr.totalRedlines} · ${pr.budgetOk ? '预算正常' : '超预算'}`;
+      `习惯 ${pr.doneRedlines}/${pr.totalRedlines} · ${pr.budgetOk ? '预算正常' : '超预算'}`;
     const st = state.streak || { currentDays: 0, bestDays: 0, lastCheckDate: '' };
-    document.getElementById('streakDays').textContent = st.currentDays || 0;
+    el('streakDays').textContent = st.lastCheckDate && diffDays(logicalTodayStr(), st.lastCheckDate) <= 1 ? st.currentDays : 0;
     document.getElementById('streakBest').textContent = st.bestDays || 0;
     const btn = document.getElementById('btnCheckinDay');
     const checked = st.lastCheckDate === logicalTodayStr();
@@ -778,9 +849,9 @@
   function renderTasks() {
     const list = getTodayActiveTasks();
     const upcoming = getUpcomingTasks();
-    const done = list.filter((t) => t.done).length;
-    document.getElementById('taskProgress').textContent = `${done}/${list.length}`;
-    document.getElementById('taskBar').style.width = `${list.length ? Math.round((done / list.length) * 100) : 0}%`;
+    const {doneTasks, totalTasks, pct} = calcTodayProgress();
+    el('taskProgress').textContent = `${doneTasks}/${totalTasks}`;
+    el('taskBar').style.width = `${pct}%`;
 
     const rowsHtml = list.map((t) => `
       <div class="task-item ${t.done ? 'done' : ''}" data-id="${esc(t.id)}">
@@ -792,7 +863,10 @@
       </div>
     `).join('') || '<div class="muted small empty-row">今日任务已清空，点右上角添加</div>';
     const upcomingHint = upcoming.length
-      ? `<div class="muted small empty-row">已预排后续 ${upcoming.length} 项任务，凌晨 04:00 自动切入</div>`
+      ? `<details class="future-list"><summary>已安排 ${upcoming.length} 项 · 凌晨 04:00 切日</summary>${upcoming.sort((a,b) => a.date.localeCompare(b.date)).map(t => `
+        <div class="future-row"><span>${esc(t.date.slice(5))} · ${esc(t.title)}</span>
+          <button class="row-icon-btn" type="button" aria-label="编辑计划" data-edit="${esc(t.id)}">${ICO.edit}</button>
+          <button class="row-icon-btn" type="button" aria-label="删除计划" data-del="${esc(t.id)}">${ICO.x}</button></div>`).join('')}</details>`
       : '';
     document.getElementById('taskList').innerHTML = rowsHtml + upcomingHint;
     renderScoreCard();
@@ -815,10 +889,12 @@
     const expenses = fin.expenses || [];
     const incomes = fin.incomes || [];
     const weekSpent = expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
-    const todaySpent = expenses.filter((e) => e.date === today && e.cat === '餐饮').reduce((s, e) => s + Number(e.amount || 0), 0);
+    const todaySpent = expensesOn(today).filter((e) => e.cat === '餐饮').reduce((s, e) => s + Number(e.amount || 0), 0);
     const weekRemain = Number(fin.weeklyBudget || 0) - weekSpent;
     const dailyLimit = Number(fin.dailyLimit || 33);
     const todayRemain = dailyLimit - todaySpent;
+    el('quickBalance').textContent = `¥${Number(todayRemain.toFixed(2))}`;
+    el('quickBalance').classList.toggle('over-budget', todayRemain < 0);
     const pool = Number(fin.savingsPool || 0);
 
     document.getElementById('weekRemain').textContent = `¥${weekRemain.toFixed(2)}`;
@@ -901,6 +977,9 @@
     const allMonthExp = [...(fin.monthlyArchive?.[curMonth] || []), ...expenses.filter((e) => monthKey(e.date) === curMonth)];
     const monthSummaryEl = document.getElementById('monthSummary');
 
+    const count = walletScope === 'month' ? allMonthExp.length : expenses.length + incomes.length;
+    el('btnAllEntries').classList.toggle('hidden', count <= 3);
+    el('btnAllEntries').textContent = allEntries ? '收起流水' : `查看全部 ${count} 笔`;
     if (walletScope === 'month') {
       const mTotal = allMonthExp.reduce((s, e) => s + Number(e.amount || 0), 0);
       const byCat = {};
@@ -908,7 +987,7 @@
       const catText = Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ¥${v.toFixed(2)}`).join(' · ') || '暂无';
       monthSummaryEl.innerHTML = `<strong class="mono">${curMonth} 累计支出 ¥${mTotal.toFixed(2)}</strong>（${allMonthExp.length} 笔）<br/>分类：${esc(catText)}`;
       monthSummaryEl.classList.remove('hidden');
-      document.getElementById('expenseList').innerHTML = allMonthExp.slice().reverse().map((e) => `
+      document.getElementById('expenseList').innerHTML = allMonthExp.slice().reverse().slice(0, allEntries ? count : 3).map((e) => `
         <div class="exp-item">
           <div class="exp-left">
             ${e.photoPath ? `<img class="exp-thumb" data-photo-path="${esc(e.photoPath)}" data-viewphoto="${esc(e.photoPath)}" data-viewcap="${esc(`${e.date} ${e.time || ''} · ${e.label} (¥${Number(e.amount).toFixed(2)})`)}" alt="照片" />` : ''}
@@ -923,9 +1002,9 @@
       const combined = [
         ...expenses.map((e) => ({ ...e, _kind: 'exp', _sort: `${e.date} ${e.time || '00:00'}` })),
         ...incomes.map((i) => ({ ...i, _kind: 'inc', _sort: `${i.date} ${i.time || '00:00'}` }))
-      ].sort((a, b) => b._sort.localeCompare(a._sort));
+      ].reverse().sort((a, b) => b._sort.localeCompare(a._sort));
 
-      document.getElementById('expenseList').innerHTML = combined.map((row) => {
+      document.getElementById('expenseList').innerHTML = combined.slice(0, allEntries ? count : 3).map((row) => {
         if (row._kind === 'inc') {
           return `
             <div class="exp-item">
@@ -977,7 +1056,7 @@
 
     // 今日饮食联动 + 热量估算条 + 餐盘照
     const today = todayStr();
-    const todayMeals = (state.finance?.expenses || []).filter((e) => e.date === today && e.cat === '餐饮');
+    const todayMeals = expensesOn(today).filter(e => e.cat === '餐饮');
     const calTarget = Math.max(1000, Number(fit.dailyCalorieTarget || 1750));
     const totalKcal = todayMeals.reduce((sum, m) => sum + Number(m.kcal || 0), 0);
     const hasKcal = todayMeals.some((m) => Number(m.kcal || 0) > 0);
@@ -1015,8 +1094,11 @@
 
     // 阶段训练计划 + 运动打卡
     renderTrainingPlan();
+    const lastSeven = weights.filter(w => w.date && w.date <= today && diffDays(today, w.date) < 7);
+    el('weightMean').textContent = lastSeven.length ? `近 7 天均重 ${(lastSeven.reduce((sum,w) => sum + Number(w.kg), 0) / lastSeven.length).toFixed(1)} kg · 已测 ${lastSeven.length} 天` : '近 7 天暂无测量';
     const workouts = fit.workouts || [];
     const targetC = Number(fit.weeklyClimbTarget || 3);
+    el('quickCount').textContent = `${workouts.length} / ${targetC}`;
     document.getElementById('climbStatus').textContent = `${workouts.length} / ${targetC}`;
     const shortType = (t) => ({ '健身房爬坡': '爬坡', '乒乓球': '乒乓', '上肢核心力量': '力量', '跳绳': '跳绳', '快走': '快走' }[t] || String(t || '运动').slice(0, 3));
     const orbs = [];
@@ -1045,7 +1127,7 @@
     const grid = document.getElementById('calendar14Grid');
     const today = todayStr();
     const wMap = new Map((state.fitness?.weights || []).map((w) => [w.date, Number(w.kg)]));
-    const workoutSet = new Set((state.fitness?.workouts || []).map((w) => w.date));
+    const workoutSet = new Set([...state.fitness.pastWorkouts, ...state.fitness.workouts].map((w) => w.date));
     const allExp = [
       ...(state.finance?.expenses || []),
       ...Object.values(state.finance?.monthlyArchive || {}).flat()
@@ -1137,7 +1219,7 @@
       ? selectedWeightIdx
       : recent.length - 1;
     const isLight = resolveTheme(themeMode) === 'light';
-    const cAccent = isLight ? '#007aff' : '#0a84ff';
+    const cAccent = isLight ? '#bf530e' : '#ffa65d';
     const cDotStroke = isLight ? '#f2f2f7' : '#000000';
     const cGrid = isLight ? 'rgba(60,60,67,0.18)' : 'rgba(84,84,88,0.45)';
     const cAxis = isLight ? 'rgba(60,60,67,0.68)' : 'rgba(235,235,245,0.6)';
@@ -1238,6 +1320,7 @@
 
   function renderInbox() {
     renderPinnedMemos();
+    const linked = new Set(state.tasks.filter(t => !t.archived && t.sourceNoteId).map(t => t.sourceNoteId));
     const all = state.inbox || [];
     const activeItems = all.filter((i) => !i.archived);
     const archivedItems = all.filter((i) => i.archived);
@@ -1259,6 +1342,10 @@
           </div>
           <div class="bubble">${esc(it.text || '')}${photoHtml}</div>
           <div class="bubble-actions">
+            <button type="button" class="link-btn" data-intask="${esc(it.id)}">${linked.has(it.id) ? '查看任务' : '转任务'}</button>
+            <button type="button" class="row-icon-btn" aria-label="更多操作" aria-expanded="false" data-more>•••</button>
+          </div>
+          <div class="bubble-actions hidden">
             <button type="button" class="row-icon-btn" data-incopy="${esc(it.id)}" title="复制" aria-label="复制">${ICO.copy}</button>
             <button type="button" class="row-icon-btn" data-inpin="${esc(it.id)}" title="置顶到备忘" aria-label="置顶">${ICO.pin}</button>
             <button type="button" class="row-icon-btn" data-inarch="${esc(it.id)}" title="${it.archived ? '移回待整理' : '归档'}" aria-label="归档">${it.archived ? ICO.undo : ICO.check}</button>
@@ -1266,7 +1353,7 @@
           </div>
         </div>
       `;
-    }).join('') || `<div class="muted small" style="text-align:center;padding:24px 0;">${inboxFilter === 'archived' ? '暂无已入日记的归档记录' : '底部直接输入想法或拍照记录'}</div>`;
+    }).join('') || `<div class="muted small" style="text-align:center;padding:24px 0;">${inboxFilter === 'archived' ? '暂无归档记录' : '底部直接输入想法或拍照记录'}</div>`;
     hydratePrivatePhotos(container);
   }
 
@@ -1393,8 +1480,204 @@
     renderPrivateRemindDot();
   }
 
+  // 只做日历日期加减；任务与专注沿用 04:00 切日，消费和运动按自然日。
+  function offsetDate(date, days) {
+    const d = new Date(`${date}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  }
+
+  function setTaskDone(task, done) {
+    task.done = done;
+    if (done) task.completedDate = logicalTodayStr();
+    else delete task.completedDate;
+  }
+
+  function markTaskDate() {
+    el('taskDates').querySelectorAll('button').forEach(b => {
+      const selected = el('taskDate').value === offsetDate(logicalTodayStr(), Number(b.dataset.offset));
+      b.setAttribute('aria-pressed', String(selected));
+    });
+  }
+
+  function openTaskEditor(task, note) {
+    editingTaskId = task?.id || null;
+    sourceNoteId = note?.id || null;
+    el('taskSheetTitle').textContent = task ? '编辑任务' : note ? '速记转任务' : '添加任务';
+    el('taskSubmit').textContent = task ? '保存修改' : '添加任务';
+    el('inputNewTask').value = task?.title || (note?.text || '').slice(0, 100);
+    const tags = el('inputNewTaskTag');
+    tags.querySelector('[data-extra]')?.remove();
+    if (task?.tag && !Array.from(tags.options).some(o => o.value === task.tag)) {
+      const option = new Option(task.tag, task.tag);
+      option.dataset.extra = '1';
+      tags.add(option);
+    }
+    tags.value = task?.tag || '';
+    el('taskDate').value = task?.date || logicalTodayStr();
+    el('taskDate').min = task?.date && task.date < logicalTodayStr() ? task.date : logicalTodayStr();
+    markTaskDate();
+    openSheet('sheetTask');
+    if (!task && !note) el('inputNewTask').focus();
+  }
+
+  // 只写开始、暂停、继续、结束四个状态，后台挂起时不依赖定时器累加。
+  function restoreDeviceState() {
+    el('inputInbox').value = localStorage.getItem(localKey('draft')) || '';
+    try { focus = JSON.parse(localStorage.getItem(localKey('timer')) || 'null'); }
+    catch { focus = null; }
+    if (!focus?.id || !Number.isFinite(focus.elapsed) || !Number.isFinite(focus.limit)) focus = null;
+    updateTimer();
+  }
+
+  function elapsedMs() {
+    const ms = focus.elapsed + (focus.since === null ? 0 : Math.max(0, Date.now() - focus.since));
+    return focus.limit ? Math.min(ms, focus.limit) : ms;
+  }
+
+  function clockText(ms) {
+    const n = Math.floor(ms / 1000);
+    return `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+  }
+
+  function durationText(seconds) {
+    if (seconds < 60) return seconds ? `${seconds} 秒` : '0 分钟';
+    const mins = Math.floor(seconds / 60);
+    return mins < 60 ? `${mins} 分钟` : `${Math.floor(mins / 60)}时${mins % 60}分`;
+  }
+
+  function updateTimer() {
+    clearInterval(focusTicker);
+    if (focus) {
+      localStorage.setItem(localKey('timer'), JSON.stringify(focus));
+      if (focus.since !== null) focusTicker = setInterval(tickFocus, 1000);
+    } else localStorage.removeItem(localKey('timer'));
+    renderFocus();
+  }
+
+  function tickFocus() {
+    if (!focus) return;
+    const ms = elapsedMs();
+    const ended = focus.limit > 0 && ms >= focus.limit;
+    const paused = focus.since === null;
+    const clock = clockText(focus.limit ? Math.ceil((focus.limit - ms) / 1000) * 1000 : ms);
+    el('focusClock').textContent = clock;
+    el('focusStatus').textContent = ended ? '时间到，请保存本次专注' : paused ? '已暂停' : focus.limit ? '剩余时间' : '正计时中';
+    el('btnFocus').textContent = ended ? '待保存' : paused ? '已暂停' : clock;
+    el('focusPause').textContent = paused ? '继续' : '暂停';
+    el('focusPause').disabled = ended;
+    if (ended) clearInterval(focusTicker);
+  }
+
+  function renderFocus() {
+    const today = logicalTodayStr();
+    const total = state.focusSessions.filter(v => v.date === today).reduce((n,v) => n + v.seconds, 0);
+    el('focusTotal').textContent = durationText(total);
+    el('focusLink').textContent = focus ? '查看计时 ›' : '开始专注 ›';
+    el('focusForm').classList.toggle('hidden', Boolean(focus));
+    el('focusRunning').classList.toggle('hidden', !focus);
+    if (!focus) { el('btnFocus').textContent = '开始专注'; return; }
+    const task = getTodayActiveTasks().find(t => t.id === focus.taskId && !t.done);
+    el('focusSubject').textContent = task?.title || '自由专注';
+    el('focusCheck').classList.toggle('hidden', !task);
+    if (!task) el('focusDone').checked = false;
+    tickFocus();
+  }
+
+  function renderReport(week) {
+    const start = offsetDate(weekMondayStr(), week * 7);
+    const end = offsetDate(start, 6);
+    const inWeek = date => date >= start && date <= end && date <= todayStr();
+    const sum = (rows, key) => rows.reduce((n,v) => n + Number(v[key] || 0), 0);
+    const unique = rows => [...new Map(rows.map((v,i) => [v.id || i, v])).values()].filter(v => inWeek(v.date));
+    const sessions = unique(state.focusSessions);
+    const expenses = unique([...Object.values(state.finance.monthlyArchive).flat(), ...state.finance.expenses]);
+    const workouts = unique([...state.fitness.pastWorkouts, ...state.fitness.workouts]);
+    const complete = state.tasks.filter(t => t.done && inWeek(t.completedDate)).length;
+    const history = new Set(state.streak.history.filter(v => inWeek(v.date)).map(v => v.date));
+    el('reportPeriod').textContent = `${start.slice(5)} — ${end.slice(5)}`;
+    el('reportTabs').querySelectorAll('button').forEach(b => b.classList.toggle('active', Number(b.dataset.week) === week));
+    const days = Array.from({length: 7}, (_,i) => offsetDate(start, i));
+    const times = days.map(day => sum(sessions.filter(s => s.date === day), 'seconds'));
+    const max = Math.max(1, ...times);
+    const stats = [
+      ['完成任务', `${complete} 项`], ['结算记录', `${history.size} 天`],
+      ['运动', `${workouts.length} 次 · ${sum(workouts,'mins')} 分钟`],
+      ['全部支出（含代付）', `¥${sum(expenses,'amount').toFixed(2)}`],
+      ['其中餐饮', `¥${sum(expenses.filter(e => e.cat === '餐饮'),'amount').toFixed(2)}`]
+    ];
+    el('reportContent').innerHTML = `
+      <div class="report-chart"><span>累计专注</span><strong>${durationText(sum(sessions,'seconds'))}</strong>
+        <div class="report-bars">${times.map((n,i) => `<div><small>${n ? (n < 60 ? `${n}秒` : `${Math.floor(n/60)}分`) : '—'}</small>
+          <i style="height:${Math.round(72*n/max)}px"></i><span>${'一二三四五六日'[i]}</span></div>`).join('')}</div>
+      </div>
+      ${stats.map(([label,value]) => `<div class="report-row"><span>${label}</span><strong>${value}</strong></div>`).join('')}
+      <p class="muted small">按周一至周日汇总已有记录。专注按开始日计入，任务按完成日计入（凌晨 04:00 切日）。旧版缺少日期或已清空的记录不计入。</p>`;
+  }
+
+  function bindFocusAndReport() {
+    el('btnReport').onclick = () => { renderReport(0); openSheet('sheetReport'); };
+    el('reportTabs').onclick = e => {
+      if (e.target.matches('[data-week]')) renderReport(Number(e.target.dataset.week));
+    };
+    el('btnFocus').onclick = el('quickFocus').onclick = () => {
+      if (!focus) {
+        const tasks = getTodayActiveTasks().filter(t => !t.done);
+        el('focusTask').replaceChildren(...tasks.map(t => new Option(t.title, t.id)), new Option('自由专注', ''));
+        el('focusDone').checked = false;
+      }
+      renderFocus();
+      openSheet('sheetFocus');
+    };
+    const markPreset = () => el('focusPresets').querySelectorAll('button').forEach(b => {
+      b.setAttribute('aria-pressed', String(b.textContent === el('focusMinutes').value));
+    });
+    el('focusMinutes').oninput = markPreset;
+    el('focusPresets').onclick = e => {
+      if (!e.target.matches('button')) return;
+      el('focusMinutes').value = e.target.textContent;
+      markPreset();
+    };
+    markPreset();
+    el('focusForm').onsubmit = e => {
+      e.preventDefault();
+      if (focus) return;
+      focus = { id: `f-${newId()}`, taskId: el('focusTask').value, date: logicalTodayStr(),
+        limit: Number(el('focusMinutes').value) * 60000, elapsed: 0, since: Date.now() };
+      updateTimer();
+    };
+    el('focusPause').onclick = () => {
+      if (!focus) return;
+      focus.elapsed = elapsedMs();
+      focus.since = focus.since === null ? Date.now() : null;
+      updateTimer();
+    };
+    el('focusDiscard').onclick = () => {
+      if (!confirm('放弃本次计时？这段时间不会计入周报。')) return;
+      focus = null;
+      updateTimer();
+      closeSheet('sheetFocus');
+    };
+    el('focusSave').onclick = () => {
+      if (!focus) return;
+      const seconds = Math.floor(elapsedMs() / 1000);
+      if (!seconds) return showToast('计时不足 1 秒');
+      const { id, date, taskId } = focus;
+      if (!state.focusSessions.some(v => v.id === id)) state.focusSessions.push({ id, date, taskId, seconds });
+      const task = getTodayActiveTasks().find(t => t.id === taskId);
+      if (task && !task.done && el('focusDone').checked) setTaskDone(task, true);
+      saveLocalState();
+      focus = null;
+      updateTimer();
+      renderTasks();
+      closeSheet('sheetFocus');
+      showToast(`已记录专注 ${durationText(seconds)}`);
+    };
+  }
+
   function renderAll() {
     renderHeader();
+    renderFocus();
     renderNowCard();
     renderScoreCard();
     renderAiMessage();
@@ -1415,6 +1698,7 @@
     const nextTab = valid.includes(tabName) ? tabName : 'today';
     tabScrollPos[currentTab] = window.scrollY;
     currentTab = nextTab;
+    document.body.dataset.page = currentTab;
     document.querySelectorAll('.nav-item').forEach((b) => {
       const isCur = b.dataset.tab === currentTab;
       b.classList.toggle('active', isCur);
@@ -1429,11 +1713,20 @@
     document.getElementById('chatComposer').classList.toggle('hidden', currentTab !== 'inbox');
     document.getElementById('mainContainer').classList.toggle('chat-mode', currentTab === 'inbox');
     if (currentTab !== 'inbox') document.body.classList.remove('chat-typing');
+    else {
+      renderInbox();
+      const input = el('inputInbox');
+      input.style.height = '38px';
+      input.style.height = `${Math.min(110, input.scrollHeight)}px`;
+      document.documentElement.style.setProperty('--composer-h', `${el('chatComposer').offsetHeight}px`);
+    }
     if (pushHash && window.location.hash !== `#${currentTab}`) {
       history.replaceState(null, '', `#${currentTab}`);
     }
     if (currentTab === 'inbox') {
-      setTimeout(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }), 60);
+      setTimeout(() => {
+        if (currentTab === 'inbox') window.scrollTo({ top: inboxFilter === 'active' ? document.body.scrollHeight : 0 });
+      }, 60);
     } else if (restoreScroll) {
       window.scrollTo({ top: tabScrollPos[currentTab] || 0 });
     }
@@ -1589,41 +1882,50 @@
       const lToday = logicalTodayStr();
       state.streak = state.streak || { currentDays: 0, bestDays: 0, lastCheckDate: '', history: [] };
       if (state.streak.lastCheckDate === lToday) return;
-      if (pr.pct < 50 && !confirm(`当前今日完成度 ${pr.pct}%，确定现在结算打卡吗？`)) return;
-      state.streak.currentDays = (state.streak.currentDays || 0) + 1;
+      if (pr.totalTasks && pr.pct < 50 && !confirm(`当前任务完成度 ${pr.pct}%，确定现在结算打卡吗？`)) return;
+      state.streak.currentDays = diffDays(lToday, state.streak.lastCheckDate) === 1 ? (state.streak.currentDays || 0) + 1 : 1;
       state.streak.bestDays = Math.max(state.streak.bestDays || 0, state.streak.currentDays);
       state.streak.lastCheckDate = lToday;
-      state.streak.history.push({ date: lToday, pct: pr.pct });
+      state.streak.history.push({ date: lToday, pct: pr.pct, tasks: pr.totalTasks, done: pr.doneTasks, habits: pr.doneRedlines, budgetOk: pr.budgetOk });
       saveLocalState();
       renderScoreCard();
       haptic(15);
-      showToast(`结算完成，连续守约 ${state.streak.currentDays} 天`);
+      showToast(`结算完成，连续记录 ${state.streak.currentDays} 天`);
     });
 
-    document.getElementById('btnOpenTaskSheet').addEventListener('click', () => openSheet('sheetTask'));
-    document.getElementById('formAddTask').addEventListener('submit', (e) => {
+    el('btnOpenTaskSheet').onclick = () => openTaskEditor();
+    el('taskDates').onclick = e => {
+      if (!e.target.matches('[data-offset]')) return;
+      el('taskDate').value = offsetDate(logicalTodayStr(), Number(e.target.dataset.offset));
+      markTaskDate();
+    };
+    el('taskDate').onchange = markTaskDate;
+    el('formAddTask').onsubmit = (e) => {
       e.preventDefault();
-      const title = document.getElementById('inputNewTask').value.trim();
-      const tag = document.getElementById('inputNewTaskTag').value;
-      if (!title) return;
-      state.tasks.push({ id: `t-${Date.now()}`, title, tag, done: false, archived: false, date: logicalTodayStr() });
-      document.getElementById('inputNewTask').value = '';
+      const title = el('inputNewTask').value.trim();
+      const date = el('taskDate').value;
+      if (date < logicalTodayStr() && !editingTaskId) return showToast('请选择今天或以后的日期');
+      if (!title) return showToast('请填写任务内容');
+      const changes = { title, date, tag: el('inputNewTaskTag').value };
+      const task = state.tasks.find(t => t.id === editingTaskId);
+      if (editingTaskId && !task) return showToast('任务已不存在，请重新打开');
+      if (task) {
+        Object.assign(task, changes);
+        if (date > logicalTodayStr()) setTaskDone(task, false);
+      } else {
+        state.tasks.push({ id: `t-${newId()}`, ...changes, done: false, archived: false,
+          ...(sourceNoteId ? { sourceNoteId } : {}) });
+      }
       closeSheet('sheetTask');
       saveLocalState();
       renderTasks();
-      showToast('已添加今日任务');
-    });
+      renderInbox();
+      showToast(date > logicalTodayStr() ? `已安排到 ${date.slice(5)}` : task ? '任务已更新' : '已加入今日任务');
+    };
 
-    document.getElementById('taskList').addEventListener('click', (e) => {
+    el('taskList').addEventListener('click', (e) => {
       const editId = e.target.closest('[data-edit]')?.dataset.edit;
-      if (editId) {
-        const t = state.tasks.find((x) => x.id === editId);
-        if (t) {
-          const next = prompt('修改任务内容：', t.title);
-          if (next && next.trim()) { t.title = next.trim(); saveLocalState(); renderTasks(); }
-        }
-        return;
-      }
+      if (editId) return openTaskEditor(state.tasks.find(t => t.id === editId));
       const delId = e.target.closest('[data-del]')?.dataset.del;
       if (delId) {
         const idx = state.tasks.findIndex((t) => t.id === delId);
@@ -1643,7 +1945,7 @@
       const row = e.target.closest('.task-item');
       if (!row) return;
       const t = state.tasks.find((x) => x.id === row.dataset.id);
-      if (t) { t.done = !t.done; haptic(10); saveLocalState(); renderTasks(); }
+      if (t) { setTaskDone(t, !t.done); haptic(10); saveLocalState(); renderTasks(); }
     });
 
     document.getElementById('btnArchiveDoneTasks').addEventListener('click', () => {
@@ -1674,6 +1976,18 @@
       document.getElementById('expPhotoPicker').classList.remove('hidden');
     };
 
+    const selectMeal = (name) => {
+      const meals = el('mealChoices');
+      meals.dataset.meal = name;
+      el('expLabel').placeholder = el('expCat').value === '餐饮' && !editingExpId ? `备注选填，留空记为「${name}」` : '备注选填，留空使用分类名';
+      meals.classList.toggle('hidden', Boolean(editingExpId) || el('expCat').value !== '餐饮');
+      meals.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.textContent === name));
+    };
+    el('mealChoices').onclick = e => { if (e.target.matches('button')) selectMeal(e.target.textContent); };
+    el('expCat').onchange = () => selectMeal(el('mealChoices').dataset.meal);
+    el('quickExpense').onclick = () => openExpenseSheet();
+    el('quickWorkout').onclick = el('btnWorkoutTop').onclick = () => openSheet('sheetWorkout');
+    el('btnAllEntries').onclick = () => { allEntries = !allEntries; renderWallet(); };
     const openExpenseSheet = ({ expense = null, defaultCat = '餐饮' } = {}) => {
       clearExpPhotoUI();
       if (expense) {
@@ -1701,7 +2015,11 @@
         document.getElementById('expLabel').value = '';
         document.getElementById('expCat').value = defaultCat;
       }
+      const hour = new Date().getHours();
+      const meal = hour >= 5 && hour < 10 ? '早餐' : hour >= 10 && hour < 15 ? '午饭' : hour >= 17 && hour < 21 ? '晚饭' : '加餐';
+      selectMeal(meal);
       openSheet('sheetExpense');
+      if (!expense) el('expAmount').focus({ preventScroll: true });
     };
 
     document.getElementById('btnOpenExpSheet').addEventListener('click', () => openExpenseSheet());
@@ -1730,9 +2048,12 @@
     document.getElementById('formAddExpense').addEventListener('submit', async (e) => {
       e.preventDefault();
       const amt = parseFloat(document.getElementById('expAmount').value);
-      const label = document.getElementById('expLabel').value.trim();
-      const cat = document.getElementById('expCat').value;
-      if (!amt || amt <= 0 || !label) return;
+      const cat = el('expCat').value;
+      const note = el('expLabel').value.trim();
+      const meal = el('mealChoices').dataset.meal;
+      const autoMeal = cat === '餐饮' && !editingExpId;
+      const label = note || (autoMeal ? meal : cat);
+      if (!amt || amt <= 0) return;
 
       const submitBtn = document.getElementById('btnSubmitExpense');
       submitBtn.disabled = true;
@@ -1849,7 +2170,7 @@
         fin.incomes.push({ id: `inc-${Date.now()}`, date: todayStr(), time: nowTimeStr(), amount: diff, label: '余额校准（转回/余钱）', target: 'budget' });
         fin.weeklyBudget = Number((Number(fin.weeklyBudget || 0) + diff).toFixed(2));
       } else {
-        fin.expenses.push({ id: `e-${Date.now()}`, date: todayStr(), time: nowTimeStr(), amount: Math.abs(diff), label: '余额校准（漏记差额）', cat: '代付/垫付' });
+        fin.expenses.push({ id: `e-${newId()}`, date: todayStr(), time: nowTimeStr(), amount: Math.abs(diff), label: '余额校准（漏记差额）', cat: '代付/垫付' });
       }
       saveLocalState();
       renderWallet();
@@ -1876,8 +2197,8 @@
       fin.incomes = [];
       fin.weekStart = todayStr();
       fin.weeklyBudget = nextBudget;
-      fin.dailyLimit = 35;
       fin.note = `新一周（${todayStr()}起）已扣订阅预留 ¥${weeklySubReserve}，净预算 ¥${nextBudget}；上周结余已入心愿基金池。`;
+      state.fitness.pastWorkouts.push(...state.fitness.workouts);
       state.fitness.workouts = [];
       state.fitness.weekStart = todayStr();
       saveLocalState();
@@ -1972,6 +2293,7 @@
     document.getElementById('walletFilterTabs').addEventListener('click', (e) => {
       const btn = e.target.closest('.seg-btn');
       if (!btn) return;
+      allEntries = false;
       walletScope = btn.dataset.scope;
       document.querySelectorAll('#walletFilterTabs .seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
       renderWallet();
@@ -2105,7 +2427,7 @@
       }
       const mins = parseInt(document.getElementById('workoutMins').value, 10) || 40;
       const note = document.getElementById('workoutNote').value.trim();
-      state.fitness.workouts.push({ id: `w-${Date.now()}`, date: todayStr(), time: nowTimeStr(), type: finalType, mins, note });
+      state.fitness.workouts.push({ id: `w-${newId()}`, date: todayStr(), time: nowTimeStr(), type: finalType, mins, note });
       document.getElementById('workoutNote').value = '';
       if (document.getElementById('workoutCustomName')) document.getElementById('workoutCustomName').value = '';
       closeSheet('sheetWorkout');
@@ -2236,6 +2558,7 @@
       }
     });
     inboxInput.addEventListener('input', () => {
+      localStorage.setItem(localKey('draft'), inboxInput.value);
       inboxInput.style.height = '38px';
       const h = Math.min(110, inboxInput.scrollHeight);
       inboxInput.style.height = `${h}px`;
@@ -2280,7 +2603,7 @@
         }
       }
       state.inbox.push({
-        id: `in-${Date.now()}`,
+        id: `in-${newId()}`,
         role: 'user',
         time: `${todayStr()} ${nowTimeStr()}`,
         tag: document.getElementById('inboxTag').value,
@@ -2289,6 +2612,8 @@
         ...(photoPath ? { photoPath } : {})
       });
       inboxInput.value = '';
+      localStorage.removeItem(localKey('draft'));
+      if (inboxFilter !== 'active') el('inboxFilterTabs').querySelector('[data-filter=active]').click();
       inboxInput.style.height = '38px';
       pendingChatPhoto = null;
       document.getElementById('pendingPhotoBar').classList.add('hidden');
@@ -2312,6 +2637,17 @@
     });
 
     document.getElementById('inboxList').addEventListener('click', (e) => {
+      const more = e.target.closest('[data-more]');
+      if (more) {
+        const hidden = more.parentElement.nextElementSibling.classList.toggle('hidden');
+        more.setAttribute('aria-expanded', String(!hidden));
+        return;
+      }
+      const noteId = e.target.closest('[data-intask]')?.dataset.intask;
+      if (noteId) {
+        const task = state.tasks.find(t => t.sourceNoteId === noteId && !t.archived);
+        return openTaskEditor(task, state.inbox.find(i => i.id === noteId));
+      }
       const copyId = e.target.closest('[data-incopy]')?.dataset.incopy;
       if (copyId) {
         const it = state.inbox.find((x) => x.id === copyId);
@@ -2385,7 +2721,7 @@
         tokenExpire: document.getElementById('cfgTokenExpire').value
       });
       closeSheet('settingsModal');
-      if (cfg.token) { isDirty = false; localStorage.setItem(DIRTY_KEY, '0'); await pullFromGitHub(false); }
+      if (cfg.token) await pullFromGitHub(false);
       else updateSyncUI('', '演示模式');
     });
 
@@ -2561,6 +2897,9 @@
     });
 
     document.getElementById('btnResetLocal').addEventListener('click', () => {
+      localStorage.removeItem(localKey('timer'));
+      localStorage.removeItem(localKey('draft'));
+      restoreDeviceState();
       localStorage.removeItem(DATA_KEY); localStorage.removeItem(SHA_KEY); localStorage.removeItem(DIRTY_KEY);
       isDirty = false; remoteSha = ''; state = normalizeState(structuredClone(DEMO_STATE));
       renderAll(); closeSheet('settingsModal'); showToast('已重置本地缓存');
@@ -2569,7 +2908,7 @@
   }
 
   function addExpense(amount, label, cat, photoPath = null, kcal = null) {
-    const expId = `e-${Date.now()}`;
+    const expId = `e-${newId()}`;
     const dStr = todayStr();
     const tStr = nowTimeStr();
     state.finance.expenses.push({
@@ -2581,7 +2920,7 @@
     if (cat === '餐饮' && photoPath) {
       state.fitness.mealPhotos = state.fitness.mealPhotos || [];
       state.fitness.mealPhotos.push({
-        id: `mp-${Date.now()}`,
+        id: `mp-${newId()}`,
         expenseId: expId,
         date: dStr,
         time: tStr,
@@ -2610,6 +2949,8 @@
     window.addEventListener('resize', syncTopbarHeight);
     rolloverDayIfNeeded(false);
     bindEvents();
+    bindFocusAndReport();
+    restoreDeviceState();
     renderAll();
     const initHash = window.location.hash.replace('#', '');
     if (['today', 'wallet', 'fitness', 'inbox'].includes(initHash)) {
@@ -2619,13 +2960,20 @@
         p.setAttribute('aria-hidden', p.id === 'tab-today' ? 'false' : 'true');
       });
     }
-    setInterval(() => {
-      if (rolloverDayIfNeeded(true)) {
-        renderTasks();
-        renderRedlines();
+    let lastDate = todayStr();
+    const refreshClock = () => {
+      if (rolloverDayIfNeeded(true) || lastDate !== todayStr()) {
+        lastDate = todayStr();
+        renderAll();
+      } else {
+        renderHeader();
+        renderNowCard();
       }
-      renderNowCard();
-    }, 30000);
+    };
+    setInterval(refreshClock, 30000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) { refreshClock(); renderFocus(); }
+    });
     if ('serviceWorker' in navigator) {
       let swReloading = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
@@ -2637,6 +2985,9 @@
         .then((reg) => reg.update().catch(() => {}))
         .catch(() => {});
     }
+    window.addEventListener('online', () => {
+      if (cfg.token && isDirty && !pushing) schedulePush();
+    });
     if (cfg.token) pullFromGitHub(true);
     else updateSyncUI('', '演示模式');
   }
