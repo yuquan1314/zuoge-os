@@ -2520,7 +2520,9 @@
     // 底部输入框自适应高度 + 微信级防遮挡滚动（键盘弹出时隐藏底栏并把最后一条消息顶到输入框上方）
     const inboxInput = document.getElementById('inputInbox');
     const chatComposer = document.getElementById('chatComposer');
-    let blurTimer = null;
+    const visibleHeight = () => window.visualViewport?.height || window.innerHeight;
+    let restingHeight = visibleHeight();
+    let restingWidth = window.innerWidth;
     const syncComposerSpace = (scrollToBottom = false) => {
       if (chatComposer && !chatComposer.classList.contains('hidden')) {
         const h = chatComposer.offsetHeight || 58;
@@ -2528,34 +2530,32 @@
       }
       if (scrollToBottom && currentTab === 'inbox') {
         requestAnimationFrame(() => {
-          window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'auto' });
+          if (currentTab === 'inbox') window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'auto' });
         });
       }
     };
-    const enterChatTyping = () => {
-      clearTimeout(blurTimer);
-      if (currentTab !== 'inbox') return;
-      document.body.classList.add('chat-typing');
-      syncComposerSpace(true);
-      setTimeout(() => syncComposerSpace(true), 240);
-    };
-    const leaveChatTyping = () => {
-      clearTimeout(blurTimer);
-      blurTimer = setTimeout(() => {
-        if (document.activeElement !== inboxInput && document.activeElement?.id !== 'inboxTag') {
-          document.body.classList.remove('chat-typing');
-          syncComposerSpace(false);
-        }
-      }, 160);
-    };
-    inboxInput.addEventListener('focus', enterChatTyping);
-    inboxInput.addEventListener('blur', leaveChatTyping);
-    document.getElementById('inboxTag')?.addEventListener('focus', enterChatTyping);
-    document.getElementById('inboxTag')?.addEventListener('blur', leaveChatTyping);
-    window.visualViewport?.addEventListener('resize', () => {
-      if (currentTab === 'inbox' && document.body.classList.contains('chat-typing')) {
-        syncComposerSpace(true);
+    // Android 返回键收起输入法时，textarea 可能仍有焦点，不触发 blur。
+    // 同时兼容 adjustResize 和仅缩小 visualViewport 的浏览器；不确定时保留导航。
+    const syncChatKeyboard = () => {
+      const height = visibleHeight();
+      const editing = currentTab === 'inbox' && document.activeElement === inboxInput;
+      const wasOpen = document.body.classList.contains('chat-typing');
+      if (!editing || restingWidth !== window.innerWidth) {
+        restingHeight = height;
+        restingWidth = window.innerWidth;
+      } else {
+        restingHeight = Math.max(restingHeight, height);
       }
+      const open = editing && restingHeight - height > 120;
+      document.body.classList.toggle('chat-typing', open);
+      if (editing || wasOpen) syncComposerSpace(editing);
+    };
+    inboxInput.addEventListener('focus', syncChatKeyboard);
+    inboxInput.addEventListener('blur', syncChatKeyboard);
+    window.addEventListener('resize', syncChatKeyboard);
+    window.visualViewport?.addEventListener('resize', syncChatKeyboard);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) syncChatKeyboard();
     });
     inboxInput.addEventListener('input', () => {
       localStorage.setItem(localKey('draft'), inboxInput.value);
