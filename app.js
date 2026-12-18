@@ -2550,6 +2550,11 @@
       document.body.classList.toggle('chat-typing', open);
       if (editing || wasOpen) syncComposerSpace(editing);
     };
+    // 按下发送时保留输入焦点，避免 blur 先恢复导航、把按钮移出落点。
+    // 仍由原生 click 提交表单，滑出取消和键盘操作不受影响。
+    chatComposer.querySelector('.btn-send').addEventListener('pointerdown', (e) => {
+      if (e.isPrimary && e.button === 0 && document.activeElement === inboxInput) e.preventDefault();
+    });
     inboxInput.addEventListener('focus', syncChatKeyboard);
     inboxInput.addEventListener('blur', syncChatKeyboard);
     window.addEventListener('resize', syncChatKeyboard);
