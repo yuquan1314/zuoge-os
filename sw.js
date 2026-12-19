@@ -1,12 +1,13 @@
-const CACHE_NAME = 'zuoge-os-v6.0.2';
+const CACHE_PREFIX = 'zuoge-os-v';
+const CACHE_NAME = 'zuoge-os-v7.0';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=6.0.2',
-  './app.js?v=6.0.2',
-  './manifest.webmanifest?v=6.0.2',
-  './icons/icon-192.png?v=6.0.2',
-  './icons/icon-512.png?v=6.0.2'
+  './styles.css?v=7.0',
+  './app.js?v=7.0',
+  './manifest.webmanifest?v=7.0',
+  './icons/icon-192.png?v=7.0',
+  './icons/icon-512.png?v=7.0'
 ];
 
 self.addEventListener('install', (event) => {
@@ -14,9 +15,10 @@ self.addEventListener('install', (event) => {
     caches.open(CACHE_NAME).then((cache) =>
       Promise.all(
         ASSETS.map((url) =>
-          fetch(url, { cache: 'no-cache' })
-            .then((resp) => (resp && resp.ok ? cache.put(url, resp) : null))
-            .catch(() => null)
+          fetch(url, { cache: 'no-cache' }).then(resp => {
+            if (!resp.ok) throw new Error(`Cannot cache ${url}: ${resp.status}`);
+            return cache.put(url, resp);
+          })
         )
       )
     ).then(() => self.skipWaiting())
@@ -26,7 +28,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(keys.filter(k => k.startsWith(CACHE_PREFIX) && k !== CACHE_NAME).map(k => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
 });
@@ -35,7 +37,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return;
+  if (!url.href.startsWith(self.registration.scope)) return;
   event.respondWith(
     fetch(new Request(event.request.url, { cache: 'no-cache' }))
       .then((resp) => {
@@ -45,6 +47,6 @@ self.addEventListener('fetch', (event) => {
         }
         return resp;
       })
-      .catch(() => caches.match(event.request, { ignoreSearch: true }))
+      .catch(() => caches.open(CACHE_NAME).then(cache => cache.match(event.request, { ignoreSearch: true })))
   );
 });

@@ -4,6 +4,7 @@
   const CFG_KEY = 'zuoge_os_cfg_v1';
   const DATA_KEY = 'zuoge_os_data_v1';
   const SHA_KEY = 'zuoge_os_sha_v1';
+  const BASE_KEY = 'zuoge_os_sync_base_v1';
   const DIRTY_KEY = 'zuoge_os_dirty_v1';
   const THEME_KEY = 'zuoge_os_theme_v1';
 
@@ -118,14 +119,19 @@
   let cfg = loadCfg();
   let state = normalizeState(loadLocalState() || structuredClone(DEMO_STATE));
   let remoteSha = localStorage.getItem(SHA_KEY) || '';
+  let remoteBase = loadRemoteBase();
   let isDirty = localStorage.getItem(DIRTY_KEY) === '1';
   let pushTimer = null;
-  let pushing = false;
+  let syncController = null;
+  let pendingSyncConflict = null;
+  let lastSyncAttempt = 0;
+  let lastSyncTime = '';
   let revision = 0;
   let toastTimer = null;
   let noticeTimer = null;
   let allEntries = false;
   let editingTaskId = null;
+  let taskEditBase = null;
   let sourceNoteId = null;
   const el = (id) => document.getElementById(id);
   const newId = () => window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -149,6 +155,7 @@
   let pendingChatPhoto = null; // { base64, dataUrl, kb }
   let pendingExpPhoto = null; // { base64, dataUrl, kb }
   let editingExpId = null;
+  let expenseEditBase = null;
   let editingExpPhotoPath = null;
 
   // ========== 日期与编解码工具 ==========
@@ -202,6 +209,12 @@
     return new TextDecoder('utf-8').decode(bytes);
   }
 
+  function decodeRepoState(content) {
+    const parsed = JSON.parse(decodeBase64UTF8(content));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('远端数据格式有误');
+    return normalizeState(parsed);
+  }
+
   function esc(str) {
     return String(str ?? '')
       .replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -241,7 +254,7 @@
   }
 
   async function uploadPhotoToPrivateRepo(base64, dataUrl, prefix = 'chat') {
-    const fileName = `${prefix}-${Date.now()}.jpg`;
+    const fileName = `${prefix}-${newId()}.jpg`;
     const relPath = `photos/${monthKey(todayStr())}/${fileName}`;
     // 无论演示或已连网，先在内存缓存本地预览
     photoBlobCache.set(relPath, dataUrl);
@@ -363,16 +376,51 @@
 
   function saveCfg(next) {
     const scope = localKey('draft');
+    const changesRepo = Boolean(cfg.token) !== Boolean(next.token) ||
+      ['owner', 'repo', 'path'].some(key => cfg[key] !== next[key]);
+    if (changesRepo && cfg.token && isDirty && !confirm('当前仓库还有未同步改动。继续切换将清除本机的待同步改动，确定切换吗？')) {
+      return false;
+    }
+    const oldToken = cfg.token;
     cfg = next;
     localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+    if (oldToken !== cfg.token || scope !== localKey('draft')) cancelSync();
     if (scope !== localKey('draft')) {
-      clearTimeout(pushTimer);
-      remoteSha = '';
-      localStorage.removeItem(SHA_KEY);
-      isDirty = false;
-      localStorage.setItem(DIRTY_KEY, '0');
+      clearSyncCache();
       restoreDeviceState();
+      renderAll();
     }
+    return true;
+  }
+
+  function loadRemoteBase() {
+    try {
+      const base = JSON.parse(localStorage.getItem(BASE_KEY) || 'null');
+      return base?.sha === remoteSha ? base.state : null;
+    } catch { return null; }
+  }
+
+  function cancelSync() {
+    clearTimeout(pushTimer);
+    syncController?.abort();
+    syncController = null;
+    pendingSyncConflict = null;
+    el('syncConflictDialog').close();
+    lastSyncAttempt = 0;
+  }
+
+  function clearSyncCache() {
+    cancelSync();
+    [DATA_KEY, SHA_KEY, BASE_KEY, DIRTY_KEY].forEach(key => localStorage.removeItem(key));
+    remoteSha = '';
+    remoteBase = null;
+    lastSyncTime = '';
+    isDirty = false;
+    pendingChatPhoto = null;
+    el('pendingPhotoBar').classList.add('hidden');
+    el('pendingPhotoPreview').removeAttribute('src');
+    state = normalizeState(structuredClone(DEMO_STATE));
+    rolloverDayIfNeeded(false);
   }
 
   function loadLocalState() {
@@ -383,7 +431,7 @@
   function saveLocalState(markDirty = true) {
     state.version = 4;
     state.updatedAt = new Date().toISOString();
-    state.updatedBy = 'Phone-PWA';
+    state.updatedBy = 'Zuoge-OS-PWA';
     localStorage.setItem(DATA_KEY, JSON.stringify(state));
     if (markDirty) {
       revision++;
@@ -465,7 +513,12 @@
   function updateSyncUI(status, text) {
     const pill = document.getElementById('btnSync');
     pill.className = `sync-pill ${status}`;
-    document.getElementById('syncText').textContent = text;
+    if (el('syncText').textContent !== text) el('syncText').textContent = text;
+    el('syncTime').textContent = cfg.token && lastSyncTime ? lastSyncTime : '';
+    pill.title = lastSyncTime ? `上次同步 ${lastSyncTime} · 点击立即同步` : '点击立即同步';
+    const waitingForFirstPull = Boolean(cfg.token && !remoteSha && !isDirty);
+    el('mainContainer').inert = waitingForFirstPull;
+    el('chatComposer').inert = waitingForFirstPull;
     document.getElementById('demoBanner').classList.toggle('hidden', Boolean(cfg.token));
     const mig = document.getElementById('migrateBanner');
     if (mig) mig.classList.toggle('hidden', !(Boolean(cfg.token) && cfg.repo === 'my-agent-hub'));
@@ -484,181 +537,201 @@
   }
 
   // ========== GitHub 私有仓双向同步 ==========
+  function repoApiUrl() {
+    return `https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}`;
+  }
+
   function apiUrl() {
-    return `https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/${cfg.path}`;
+    return `${repoApiUrl()}/contents/${cfg.path.split('/').map(encodeURIComponent).join('/')}`;
   }
 
-  async function pullFromGitHub(silent = false, retry = true) {
-    if (!cfg.token) { updateSyncUI('', '演示模式'); return false; }
-    const scope = localKey('draft');
-    updateSyncUI('syncing', '拉取中...');
-    try {
-      const resp = await fetch(`${apiUrl()}?ref=main&_t=${Date.now()}`, {
-        headers: { Authorization: `Bearer ${cfg.token}`, Accept: 'application/vnd.github+json' }
-      });
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const json = await resp.json();
-      if (scope !== localKey('draft')) return false;
-      const remoteObj = normalizeState(JSON.parse(decodeBase64UTF8(json.content)));
-      const sameBase = remoteSha && json.sha === remoteSha;
-      remoteSha = json.sha;
-      localStorage.setItem(SHA_KEY, remoteSha);
+  function rememberRemote(sha, snapshot) {
+    localStorage.setItem(BASE_KEY, JSON.stringify({ sha, state: snapshot }));
+    localStorage.setItem(SHA_KEY, sha);
+    remoteSha = sha;
+    remoteBase = snapshot;
+  }
 
-      if (isDirty) {
-        // 同一基线直接提交离线快照，避免合并旧列表时把本地删除的项加回来。
-        if (!sameBase) state = mergeStates(remoteObj, state);
-        rolloverDayIfNeeded(false);
-        localStorage.setItem(DATA_KEY, JSON.stringify(state));
-        renderAll();
-        await pushToGitHub('sync(phone): 合并离线打卡与记账', retry);
-      } else {
-        state = remoteObj;
-        const rolled = rolloverDayIfNeeded(false);
-        localStorage.setItem(DATA_KEY, JSON.stringify(state));
-        renderAll();
-        if (rolled) saveLocalState(true);
-        else updateSyncUI('synced', '已同步');
-        if (!silent) showToast('已拉取最新私有数据仓');
+  function sameValue(a, b) {
+    if (a === b) return true;
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+    if (Array.isArray(a) !== Array.isArray(b)) return false;
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length &&
+      keys.every(key => Object.hasOwn(b, key) && sameValue(a[key], b[key]));
+  }
+
+  function mergeStates(base, remote, local, preferRemote) {
+    let hasConflict = false;
+    const metadata = new Set(['version', 'updatedAt', 'updatedBy']);
+    const dateLists = new Set(['weights', 'measurements', 'history']);
+    const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+    function mergeValue(before, theirs, ours, field = '') {
+      if (sameValue(ours, before)) return theirs;
+      if (sameValue(theirs, before) || sameValue(theirs, ours)) return ours;
+      if (field === 'redlines' && theirs?.date && ours?.date && theirs.date !== ours.date) {
+        return theirs.date > ours.date ? theirs : ours;
       }
-      return true;
-    } catch (err) {
-      updateSyncUI('error', '同步失败');
-      if (!silent) showToast(`拉取失败：${err.message}`);
-      return false;
+      if (Array.isArray(theirs) && Array.isArray(ours) && (before === undefined || Array.isArray(before))) {
+        const key = dateLists.has(field) ? 'date' : 'id';
+        const lists = [before || [], theirs, ours];
+        if (lists.every(list => list.every(item => typeof item?.[key] === 'string') &&
+            new Set(list.map(item => item[key])).size === list.length)) {
+          const [oldById, remoteById, localById] = lists.map(list => new Map(list.map(item => [item[key], item])));
+          const ids = new Set([...remoteById.keys(), ...localById.keys()]);
+          const entries = [];
+          for (const id of ids) {
+            // 删除和编辑撞在同一条记录上时保留删除，避免从旧快照恢复已删记录。
+            if (oldById.has(id) && (!remoteById.has(id) || !localById.has(id))) continue;
+            entries.push(mergeValue(oldById.get(id), remoteById.get(id), localById.get(id), 'record'));
+          }
+          return entries;
+        }
+      }
+      if (isObject(theirs) && isObject(ours) && (before === undefined || isObject(before))) {
+        const keys = new Set([...Object.keys(theirs), ...Object.keys(ours)]);
+        const entries = [];
+        for (const key of keys) {
+          const value = !field && metadata.has(key) ? ours[key]
+            : mergeValue(before?.[key], theirs[key], ours[key], key);
+          if (value !== undefined) entries.push([key, value]);
+        }
+        return Object.fromEntries(entries);
+      }
+      hasConflict = true;
+      return preferRemote ? theirs : ours;
     }
-  }
 
-  function mergeStates(remote, local) {
-    const merged = normalizeState(structuredClone(remote));
-    const dedup = (a, b, keyFn) => {
-      const m = new Map();
-      (a || []).forEach((x) => m.set(keyFn(x), x));
-      (b || []).forEach((x) => m.set(keyFn(x), x));
-      return Array.from(m.values());
-    };
-    const dedupMono = (a, b, keyFn) => {
-      const m = new Map();
-      (a || []).forEach((x) => m.set(keyFn(x), { ...x }));
-      (b || []).forEach((x) => {
-        const k = keyFn(x);
-        const prev = m.get(k);
-        if (prev) m.set(k, { ...x, archived: Boolean(prev.archived || x.archived) });
-        else m.set(k, { ...x });
-      });
-      return Array.from(m.values());
-    };
-    merged.finance.expenses = dedup(remote.finance?.expenses, local.finance?.expenses, (e) => e.id);
-    merged.finance.incomes = dedup(remote.finance?.incomes, local.finance?.incomes, (i) => i.id);
-    merged.finance.subscriptions = dedup(remote.finance?.subscriptions, local.finance?.subscriptions, (s) => s.id);
-    merged.finance.wishlist = dedup(remote.finance?.wishlist, local.finance?.wishlist, (w) => w.id);
-    merged.finance.savingsPool = Math.max(Number(remote.finance?.savingsPool || 0), Number(local.finance?.savingsPool || 0));
-    if (local.finance?.debts?.every((d) => d.paid)) merged.finance.debts = local.finance.debts;
-
-    merged.fitness.weights = dedup(remote.fitness?.weights, local.fitness?.weights, (w) => w.date).sort((a, b) => a.date.localeCompare(b.date));
-    merged.focusSessions = dedup(remote.focusSessions, local.focusSessions, (v) => v.id);
-    merged.fitness.pastWorkouts = dedup(remote.fitness?.pastWorkouts, local.fitness?.pastWorkouts, (v) => v.id);
-    const pastIds = new Set(merged.fitness.pastWorkouts.map(w => w.id));
-    merged.fitness.workouts = dedup(remote.fitness?.workouts, local.fitness?.workouts, (w) => w.id)
-      .filter(w => !pastIds.has(w.id));
-    merged.fitness.measurements = dedup(remote.fitness?.measurements, local.fitness?.measurements, (m) => m.date).sort((a, b) => a.date.localeCompare(b.date));
-    merged.fitness.mealPhotos = dedup(remote.fitness?.mealPhotos, local.fitness?.mealPhotos, (p) => p.id);
-
-    merged.pinnedMemos = dedup(remote.pinnedMemos, local.pinnedMemos, (p) => p.id);
-    merged.personalHabits.rhythm.logs = dedup(
-      remote.personalHabits?.rhythm?.logs,
-      local.personalHabits?.rhythm?.logs,
-      (x) => x.id
-    ).sort((a, b) => `${a.date} ${a.time || ''}`.localeCompare(`${b.date} ${b.time || ''}`));
-    if (local.personalHabits?.rhythm?.weeklyLimit) {
-      merged.personalHabits.rhythm.weeklyLimit = local.personalHabits.rhythm.weeklyLimit;
-    }
-    merged.personalHabits.handCare = {
-      ...merged.personalHabits.handCare,
-      ...(local.personalHabits?.handCare || {}),
-      bestDays: Math.max(
-        Number(remote.personalHabits?.handCare?.bestDays || 0),
-        Number(local.personalHabits?.handCare?.bestDays || 0)
-      ),
-      photos: dedup(
-        remote.personalHabits?.handCare?.photos,
-        local.personalHabits?.handCare?.photos,
-        (x) => x.id
-      )
-    };
-    merged.personalHabits.bodyCheck = {
-      photos: dedup(
-        remote.personalHabits?.bodyCheck?.photos,
-        local.personalHabits?.bodyCheck?.photos,
-        (x) => x.id
-      )
-    };
-    if (local.fitness?.dailyCalorieTarget) merged.fitness.dailyCalorieTarget = local.fitness.dailyCalorieTarget;
-    if (local.fitness?.trainingPlan?.activeStage) merged.fitness.trainingPlan = local.fitness.trainingPlan;
-    merged.inbox = dedupMono(remote.inbox, local.inbox, (i) => i.id);
-    merged.tasks = dedupMono(remote.tasks, local.tasks, (t) => t.id);
-    const recent = (local.streak?.lastCheckDate || '') > (remote.streak?.lastCheckDate || '') ? local : remote;
-    merged.streak = { ...recent.streak,
-      bestDays: Math.max(local.streak?.bestDays || 0, remote.streak?.bestDays || 0),
-      history: dedup(remote.streak?.history, local.streak?.history, (v) => v.date)
-    };
-    if (local.redlines?.date === logicalTodayStr()) merged.redlines = local.redlines;
-    return merged;
+    const merged = mergeValue(base, remote, local);
+    const archivedWorkoutIds = new Set(merged.fitness.pastWorkouts.map(item => item.id));
+    merged.fitness.workouts = merged.fitness.workouts.filter(item => !archivedWorkoutIds.has(item.id));
+    const archivedExpenseIds = new Set(Object.values(merged.finance.monthlyArchive).flat().map(item => item.id));
+    merged.finance.expenses = merged.finance.expenses.filter(item => !archivedExpenseIds.has(item.id));
+    return { merged, hasConflict };
   }
 
   function schedulePush() {
     if (!cfg.token) return;
     clearTimeout(pushTimer);
-    pushTimer = setTimeout(() => pushToGitHub('sync(phone): 更新手机打卡/记账/速记'), 1400);
+    pushTimer = setTimeout(() => syncWithGitHub({ silent: true }), 1400);
   }
 
-  async function pushToGitHub(commitMsg, retry = true) {
-    if (!cfg.token || !isDirty || pushing) return;
-    clearTimeout(pushTimer);
-    pushing = true;
-    const scope = localKey('draft');
-    const sentRevision = revision;
-    updateSyncUI('syncing', '同步中...');
-    try {
-      const body = {
-        message: commitMsg || 'sync(phone): update state.json',
-        content: encodeBase64UTF8(JSON.stringify(state, null, 2) + '\n'),
-        branch: 'main'
-      };
-      if (remoteSha) body.sha = remoteSha;
+  function refreshRemote(force = false) {
+    if (!cfg.token || document.hidden || navigator.onLine === false) return;
+    if (force || Date.now() - lastSyncAttempt >= 15000) syncWithGitHub({ silent: true });
+  }
 
-      const resp = await fetch(apiUrl(), {
-        method: 'PUT',
-        headers: {
-          Authorization: `Bearer ${cfg.token}`,
-          Accept: 'application/vnd.github+json',
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(body)
-      });
-      if (scope !== localKey('draft')) return;
-      if (retry && (resp.status === 409 || resp.status === 422)) {
-        showToast('检测到远端更新，自动合并中');
-        return pullFromGitHub(true, false);
-      }
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const resJson = await resp.json();
-      if (scope !== localKey('draft')) return;
-      remoteSha = resJson.content?.sha || remoteSha;
-      localStorage.setItem(SHA_KEY, remoteSha);
-      if (sentRevision !== revision) {
-        updateSyncUI('dirty', '待同步');
-        schedulePush();
+  async function syncWithGitHub({ silent = false, resolution } = {}) {
+    const conflictDialog = el('syncConflictDialog');
+    if (!cfg.token || syncController || conflictDialog.open) return;
+    clearTimeout(pushTimer);
+    const controller = new AbortController();
+    syncController = controller;
+    lastSyncAttempt = Date.now();
+    const timeout = setTimeout(() => controller.abort(), 30000);
+    const contentsUrl = apiUrl();
+    const blobsUrl = `${repoApiUrl()}/git/blobs`;
+    const headers = { Authorization: `Bearer ${cfg.token}`, Accept: 'application/vnd.github+json' };
+    if (!silent || !remoteSha) updateSyncUI('syncing', '同步中…');
+    try {
+      // 每次保存先拉取，再用该版本的 SHA 写入。若下载和上传之间发生更新，重新合并一次。
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const download = await fetch(`${contentsUrl}?ref=main`, {
+          headers, cache: 'no-store', signal: controller.signal
+        });
+        if (!download.ok) throw new Error(`HTTP ${download.status}`);
+        const { sha, content } = await download.json();
+        if (syncController !== controller) return;
+        if (typeof sha !== 'string' || typeof content !== 'string') throw new Error('远端数据格式有误');
+        const remote = sha === remoteSha && remoteBase ? remoteBase : decodeRepoState(content);
+
+        if (isDirty && sha !== remoteSha) {
+          let before = remoteBase;
+          if (!before && remoteSha) {
+            // 旧版只保留了 SHA。用仓库里的历史文件恢复合并基线。
+            const previous = await fetch(`${blobsUrl}/${encodeURIComponent(remoteSha)}`, {
+              headers, signal: controller.signal
+            });
+            if (previous.ok) {
+              const blob = await previous.json();
+              before = decodeRepoState(blob.content);
+            }
+          }
+          if (syncController !== controller) return;
+          if (!before) {
+            updateSyncUI('error', '需核对本地改动');
+            if (!silent) showToast('缺少原始同步版本，改动仍保存在本机');
+            return;
+          }
+          const reviewed = resolution?.sha === sha && resolution.revision === revision;
+          const { merged, hasConflict } = mergeStates(before, remote, state, reviewed && resolution.choice === 'remote');
+          if (hasConflict && !reviewed) {
+            updateSyncUI('error', '同步有冲突');
+            if (!silent) {
+              pendingSyncConflict = { sha, revision };
+              conflictDialog.returnValue = '';
+              conflictDialog.showModal();
+            }
+            return;
+          }
+          state = merged;
+          localStorage.setItem(DATA_KEY, JSON.stringify(state));
+          renderAll();
+        } else if (!isDirty && (sha !== remoteSha || !remoteBase)) {
+          state = structuredClone(remote);
+          localStorage.setItem(DATA_KEY, JSON.stringify(state));
+          renderAll();
+        }
+        if (remoteBase !== remote) rememberRemote(sha, remote);
+        if (rolloverDayIfNeeded(false)) {
+          saveLocalState();
+          renderAll();
+        }
+
+        if (isDirty) {
+          if (!sameValue(state, remote)) {
+            const snapshot = structuredClone(state);
+            const sentRevision = revision;
+            const upload = await fetch(contentsUrl, {
+              method: 'PUT',
+              headers: { ...headers, 'Content-Type': 'application/json' },
+              signal: controller.signal,
+              body: JSON.stringify({
+                message: 'sync(pwa): update state.json',
+                content: encodeBase64UTF8(JSON.stringify(snapshot, null, 2) + '\n'),
+                branch: 'main',
+                sha
+              })
+            });
+            if (syncController !== controller) return;
+            if (attempt === 0 && (upload.status === 409 || upload.status === 422)) continue;
+            if (!upload.ok) throw new Error(`HTTP ${upload.status}`);
+            const saved = await upload.json();
+            if (syncController !== controller) return;
+            if (!saved.content?.sha) throw new Error('缺少写入版本号');
+            rememberRemote(saved.content.sha, snapshot);
+            if (revision !== sentRevision) {
+              updateSyncUI('dirty', '待同步');
+              schedulePush();
+              return;
+            }
+          }
+          isDirty = false;
+          localStorage.setItem(DIRTY_KEY, '0');
+        }
+        lastSyncTime = nowTimeStr();
+        updateSyncUI('synced', '已同步');
+        if (!silent) showToast('已与私有数据仓同步');
         return;
       }
-      isDirty = false;
-      localStorage.setItem(DIRTY_KEY, '0');
-      updateSyncUI('synced', '已同步');
-      showToast('已同步至私有仓');
     } catch (err) {
-      updateSyncUI('dirty', '离线待同步');
-      showToast(`暂存本地（${err.message}）`);
+      if (syncController !== controller) return;
+      updateSyncUI('error', isDirty ? '待同步' : '同步失败');
+      if (!silent) showToast(`同步失败：${err.name === 'AbortError' ? '请求超时' : err.message}`);
     } finally {
-      pushing = false;
+      clearTimeout(timeout);
+      if (syncController === controller) syncController = null;
     }
   }
 
@@ -1502,6 +1575,7 @@
 
   function openTaskEditor(task, note) {
     editingTaskId = task?.id || null;
+    taskEditBase = task ? { ...task } : null;
     sourceNoteId = note?.id || null;
     el('taskSheetTitle').textContent = task ? '编辑任务' : note ? '速记转任务' : '添加任务';
     el('taskSubmit').textContent = task ? '保存修改' : '添加任务';
@@ -1782,7 +1856,7 @@
 
   // ========== 事件绑定 ==========
   function bindEvents() {
-    // 底部 4 Tab 切换（保留滚动位置 + Hash 深度链接）
+    // 主导航（保留滚动位置 + Hash 深度链接）
     document.querySelectorAll('.nav-item').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (btn.dataset.tab === currentTab) {
@@ -1910,6 +1984,9 @@
       const task = state.tasks.find(t => t.id === editingTaskId);
       if (editingTaskId && !task) return showToast('任务已不存在，请重新打开');
       if (task) {
+        if (['title', 'date', 'tag'].some(key => task[key] !== taskEditBase[key])) {
+          return showToast('任务已在另一端更新，请重新打开任务后编辑');
+        }
         Object.assign(task, changes);
         if (date > logicalTodayStr()) setTaskDone(task, false);
       } else {
@@ -1990,6 +2067,7 @@
     el('btnAllEntries').onclick = () => { allEntries = !allEntries; renderWallet(); };
     const openExpenseSheet = ({ expense = null, defaultCat = '餐饮' } = {}) => {
       clearExpPhotoUI();
+      expenseEditBase = expense ? { ...expense } : null;
       if (expense) {
         editingExpId = expense.id;
         editingExpPhotoPath = expense.photoPath || null;
@@ -2056,6 +2134,15 @@
       if (!amt || amt <= 0) return;
 
       const submitBtn = document.getElementById('btnSubmitExpense');
+      if (submitBtn.disabled) return;
+      const scope = localKey('draft');
+      const expenseId = editingExpId;
+      const initialExpense = expenseEditBase;
+      const expenseChanged = rec => !rec ||
+        ['amount', 'label', 'cat', 'photoPath'].some(key => rec[key] !== initialExpense[key]);
+      if (expenseId && expenseChanged(state.finance.expenses.find(x => x.id === expenseId))) {
+        return showToast('支出已更新或移走，请重新打开记录');
+      }
       submitBtn.disabled = true;
       try {
         let photoPath = editingExpPhotoPath || null;
@@ -2068,8 +2155,10 @@
           );
         }
 
-        if (editingExpId) {
-          const rec = state.finance.expenses.find((x) => x.id === editingExpId);
+        if (scope !== localKey('draft')) return;
+        if (expenseId) {
+          const rec = state.finance.expenses.find((x) => x.id === expenseId);
+          if (expenseChanged(rec)) return showToast('支出已更新或移走，请重新打开记录');
           if (rec) {
             rec.amount = Number(amt.toFixed(2));
             rec.label = label;
@@ -2086,7 +2175,7 @@
                 state.fitness.mealPhotos[mpIdx].note = mpNote;
               } else {
                 state.fitness.mealPhotos.push({
-                  id: `mp-${Date.now()}`,
+                  id: `mp-${newId()}`,
                   expenseId: rec.id,
                   date: rec.date || todayStr(),
                   time: rec.time || nowTimeStr(),
@@ -2124,7 +2213,7 @@
       const label = document.getElementById('incLabel').value.trim();
       const target = document.getElementById('incTarget').value;
       if (!amt || amt <= 0 || !label) return;
-      state.finance.incomes.push({ id: `inc-${Date.now()}`, date: todayStr(), time: nowTimeStr(), amount: Number(amt.toFixed(2)), label, target });
+      state.finance.incomes.push({ id: `inc-${newId()}`, date: todayStr(), time: nowTimeStr(), amount: Number(amt.toFixed(2)), label, target });
       if (target === 'pool') state.finance.savingsPool = Number((Number(state.finance.savingsPool || 0) + amt).toFixed(2));
       else state.finance.weeklyBudget = Number((Number(state.finance.weeklyBudget || 0) + amt).toFixed(2));
       document.getElementById('incAmount').value = '';
@@ -2167,7 +2256,7 @@
       const diff = Number((realBal - curRemain).toFixed(2));
       if (Math.abs(diff) < 0.01) { showToast('余额已对齐，无需调整'); return; }
       if (diff > 0) {
-        fin.incomes.push({ id: `inc-${Date.now()}`, date: todayStr(), time: nowTimeStr(), amount: diff, label: '余额校准（转回/余钱）', target: 'budget' });
+        fin.incomes.push({ id: `inc-${newId()}`, date: todayStr(), time: nowTimeStr(), amount: diff, label: '余额校准（转回/余钱）', target: 'budget' });
         fin.weeklyBudget = Number((Number(fin.weeklyBudget || 0) + diff).toFixed(2));
       } else {
         fin.expenses.push({ id: `e-${newId()}`, date: todayStr(), time: nowTimeStr(), amount: Math.abs(diff), label: '余额校准（漏记差额）', cat: '代付/垫付' });
@@ -2214,7 +2303,7 @@
       const price = parseFloat(document.getElementById('wishPrice').value);
       const note = document.getElementById('wishNote').value.trim();
       if (!name || !price || price <= 0) return;
-      state.finance.wishlist.push({ id: `wl-${Date.now()}`, name, price, done: false, note });
+      state.finance.wishlist.push({ id: `wl-${newId()}`, name, price, done: false, note });
       document.getElementById('wishName').value = '';
       document.getElementById('wishPrice').value = '';
       document.getElementById('wishNote').value = '';
@@ -2254,7 +2343,7 @@
       const cost = parseFloat(document.getElementById('subCost').value);
       const note = document.getElementById('subNote').value.trim();
       if (!name || Number.isNaN(cost) || cost < 0) return;
-      state.finance.subscriptions.push({ id: `sub-${Date.now()}`, name, monthlyCny: cost, active: true, note });
+      state.finance.subscriptions.push({ id: `sub-${newId()}`, name, monthlyCny: cost, active: true, note });
       document.getElementById('subName').value = '';
       document.getElementById('subCost').value = '';
       document.getElementById('subNote').value = '';
@@ -2376,7 +2465,7 @@
         const { base64, dataUrl, kb } = await compressImageFile(file);
         const photoPath = await uploadPhotoToPrivateRepo(base64, dataUrl, 'meal');
         const note = prompt(`照片已压缩至 ${kb} KB，给这顿饭标个简短说明（可点确定跳过）：`, '食堂餐盘') ?? '食堂餐盘';
-        state.fitness.mealPhotos.push({ id: `mp-${Date.now()}`, date: todayStr(), time: nowTimeStr(), photoPath, note });
+        state.fitness.mealPhotos.push({ id: `mp-${newId()}`, date: todayStr(), time: nowTimeStr(), photoPath, note });
         saveLocalState();
         renderFitness();
         showToast(`餐盘照已存私有仓（${kb} KB）`);
@@ -2491,7 +2580,7 @@
       e.preventDefault();
       const title = document.getElementById('inputPinned').value.trim();
       if (!title) return;
-      state.pinnedMemos.unshift({ id: `pm-${Date.now()}`, title, done: false, createdAt: todayStr() });
+      state.pinnedMemos.unshift({ id: `pm-${newId()}`, title, done: false, createdAt: todayStr() });
       document.getElementById('inputPinned').value = '';
       closeSheet('sheetPinned');
       saveLocalState();
@@ -2520,6 +2609,8 @@
     // 底部输入框自适应高度 + 微信级防遮挡滚动（键盘弹出时隐藏底栏并把最后一条消息顶到输入框上方）
     const inboxInput = document.getElementById('inputInbox');
     const chatComposer = document.getElementById('chatComposer');
+    const inboxForm = el('formAddInbox');
+    const sendNote = inboxForm.querySelector('.btn-send');
     const visibleHeight = () => window.visualViewport?.height || window.innerHeight;
     let restingHeight = visibleHeight();
     let restingWidth = window.innerWidth;
@@ -2552,7 +2643,7 @@
     };
     // 按下发送时保留输入焦点，避免 blur 先恢复导航、把按钮移出落点。
     // 仍由原生 click 提交表单，滑出取消和键盘操作不受影响。
-    chatComposer.querySelector('.btn-send').addEventListener('pointerdown', (e) => {
+    sendNote.addEventListener('pointerdown', (e) => {
       if (e.isPrimary && e.button === 0 && document.activeElement === inboxInput) e.preventDefault();
     });
     inboxInput.addEventListener('focus', syncChatKeyboard);
@@ -2570,56 +2661,87 @@
       inboxInput.style.overflowY = inboxInput.scrollHeight > 110 ? 'auto' : 'hidden';
       syncComposerSpace(true);
     });
+    inboxInput.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' || (!e.ctrlKey && !e.metaKey) || e.isComposing || e.keyCode === 229 || e.repeat) return;
+      e.preventDefault();
+      if (!sendNote.disabled) inboxForm.requestSubmit(sendNote);
+    });
 
     // 聊天选图/拍照预览
-    document.getElementById('inputChatPhoto').addEventListener('change', async (e) => {
-      const file = e.target.files?.[0];
-      e.target.value = '';
-      if (!file) return;
+    const prepareChatPhoto = async file => {
+      if (!file || sendNote.disabled) return;
+      sendNote.disabled = true;
+      const scope = localKey('draft');
       try {
-        pendingChatPhoto = await compressImageFile(file);
+        const photo = await compressImageFile(file);
+        if (scope !== localKey('draft')) return;
+        pendingChatPhoto = photo;
         document.getElementById('pendingPhotoPreview').src = pendingChatPhoto.dataUrl;
         document.getElementById('pendingPhotoInfo').textContent = `照片已压至 ${pendingChatPhoto.kb} KB，点发送即私密上传`;
         document.getElementById('pendingPhotoBar').classList.remove('hidden');
         syncComposerSpace(true);
       } catch (err) {
         showToast(`图片处理失败：${err.message}`);
+      } finally {
+        sendNote.disabled = false;
       }
+    };
+    el('inputChatPhoto').addEventListener('change', e => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      prepareChatPhoto(file);
+    });
+    inboxInput.addEventListener('paste', e => {
+      const file = Array.from(e.clipboardData?.files || []).find(item => item.type.startsWith('image/'));
+      if (!file || sendNote.disabled) return;
+      e.preventDefault();
+      prepareChatPhoto(file);
     });
 
     document.getElementById('btnClearPendingPhoto').addEventListener('click', () => {
+      if (sendNote.disabled) return;
       pendingChatPhoto = null;
       document.getElementById('pendingPhotoBar').classList.add('hidden');
       syncComposerSpace(false);
     });
 
-    document.getElementById('formAddInbox').addEventListener('submit', async (e) => {
+    inboxForm.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const text = inboxInput.value.trim();
+      if (sendNote.disabled) return;
+      const draft = inboxInput.value;
+      const text = draft.trim();
       if (!text && !pendingChatPhoto) return;
+      const scope = localKey('draft');
+      const tag = el('inboxTag').value;
       let photoPath = null;
       if (pendingChatPhoto) {
+        sendNote.disabled = true;
         try {
           showToast('正在私密上传照片');
           photoPath = await uploadPhotoToPrivateRepo(pendingChatPhoto.base64, pendingChatPhoto.dataUrl, 'chat');
         } catch (err) {
           showToast(`上传失败：${err.message}`);
           return;
+        } finally {
+          sendNote.disabled = false;
         }
       }
+      if (scope !== localKey('draft')) return;
       state.inbox.push({
         id: `in-${newId()}`,
         role: 'user',
         time: `${todayStr()} ${nowTimeStr()}`,
-        tag: document.getElementById('inboxTag').value,
+        tag,
         archived: false,
         text: text || '拍照记录',
         ...(photoPath ? { photoPath } : {})
       });
-      inboxInput.value = '';
-      localStorage.removeItem(localKey('draft'));
+      if (inboxInput.value === draft) {
+        inboxInput.value = '';
+        inboxInput.style.height = '38px';
+        localStorage.removeItem(localKey('draft'));
+      }
       if (inboxFilter !== 'active') el('inboxFilterTabs').querySelector('[data-filter=active]').click();
-      inboxInput.style.height = '38px';
       pendingChatPhoto = null;
       document.getElementById('pendingPhotoBar').classList.add('hidden');
       saveLocalState();
@@ -2663,7 +2785,7 @@
       if (pinId) {
         const it = state.inbox.find((x) => x.id === pinId);
         if (it) {
-          state.pinnedMemos.unshift({ id: `pm-${Date.now()}`, title: it.text.slice(0, 200), done: false, createdAt: todayStr() });
+          state.pinnedMemos.unshift({ id: `pm-${newId()}`, title: it.text.slice(0, 200), done: false, createdAt: todayStr() });
           saveLocalState(); renderPinnedMemos(); showToast('已复制为置顶备忘');
         }
         return;
@@ -2693,10 +2815,9 @@
 
     // 切仓、同步、设置
     document.getElementById('btnMigrateRepo').addEventListener('click', async () => {
-      saveCfg({ ...cfg, repo: 'zuoge-os-data', path: 'state.json' });
-      localStorage.removeItem(SHA_KEY); remoteSha = ''; isDirty = false; localStorage.setItem(DIRTY_KEY, '0');
+      if (!saveCfg({ ...cfg, repo: 'zuoge-os-data', path: 'state.json' })) return;
       showToast('已切换至 zuoge-os-data');
-      await pullFromGitHub(false);
+      await syncWithGitHub();
     });
 
     const openSettings = () => {
@@ -2709,8 +2830,15 @@
     };
     document.getElementById('btnSync').addEventListener('click', () => {
       if (!cfg.token) { openSettings(); return; }
-      if (isDirty) pushToGitHub('sync(phone): 手动同步');
-      else pullFromGitHub(false);
+      syncWithGitHub();
+    });
+    el('syncConflictDialog').addEventListener('close', e => {
+      const choice = e.currentTarget.returnValue;
+      const conflict = pendingSyncConflict;
+      pendingSyncConflict = null;
+      if (conflict && (choice === 'local' || choice === 'remote')) {
+        syncWithGitHub({ resolution: { ...conflict, choice } });
+      }
     });
     document.getElementById('btnSettings').addEventListener('click', openSettings);
     document.getElementById('btnBannerConfig').addEventListener('click', openSettings);
@@ -2718,15 +2846,16 @@
 
     document.getElementById('formSettings').addEventListener('submit', async (e) => {
       e.preventDefault();
-      saveCfg({
+      const saved = saveCfg({
         owner: document.getElementById('cfgOwner').value.trim(),
         repo: document.getElementById('cfgRepo').value.trim(),
         path: document.getElementById('cfgPath').value.trim(),
         token: document.getElementById('cfgToken').value.trim(),
         tokenExpire: document.getElementById('cfgTokenExpire').value
       });
+      if (!saved) return;
       closeSheet('settingsModal');
-      if (cfg.token) await pullFromGitHub(false);
+      if (cfg.token) await syncWithGitHub();
       else updateSyncUI('', '演示模式');
     });
 
@@ -2735,11 +2864,12 @@
       try {
         if ('caches' in window) {
           const keys = await caches.keys();
-          await Promise.all(keys.map((k) => caches.delete(k)));
+          await Promise.all(keys.filter(k => k.startsWith('zuoge-os-v')).map(k => caches.delete(k)));
         }
         if ('serviceWorker' in navigator) {
           const regs = await navigator.serviceWorker.getRegistrations();
-          await Promise.all(regs.map((r) => r.update().catch(() => {})));
+          const scope = new URL('./', location.href).href;
+          await Promise.all(regs.filter(r => r.scope === scope).map(r => r.update().catch(() => {})));
         }
       } catch {
         // 忽略清理错误，直接带时间戳强刷
@@ -2784,7 +2914,7 @@
 
     document.getElementById('btnLogRhythm')?.addEventListener('click', () => {
       state.personalHabits.rhythm.logs.push({
-        id: `rh-${Date.now()}`,
+        id: `rh-${newId()}`,
         date: todayStr(),
         time: nowTimeStr()
       });
@@ -2822,7 +2952,7 @@
         const hand = state.personalHabits.handCare;
         const dayNum = Math.max(1, diffDays(todayStr(), hand.startDate || todayStr()) + 1);
         hand.photos.push({
-          id: `hp-${Date.now()}`,
+          id: `hp-${newId()}`,
           date: todayStr(),
           time: nowTimeStr(),
           dayNum,
@@ -2876,7 +3006,7 @@
         const weights = (state.fitness?.weights || []).slice().sort((a, b) => a.date.localeCompare(b.date));
         const latestKg = weights.length ? Number(weights[weights.length - 1].kg) : null;
         state.personalHabits.bodyCheck.photos.push({
-          id: `bp-${Date.now()}`,
+          id: `bp-${newId()}`,
           date: todayStr(),
           time: nowTimeStr(),
           angle: selectedBodyAngle,
@@ -2902,13 +3032,13 @@
     });
 
     document.getElementById('btnResetLocal').addEventListener('click', () => {
+      if (cfg.token && isDirty && !confirm('清除缓存会丢弃本机尚未同步的修改，确定继续吗？')) return;
       localStorage.removeItem(localKey('timer'));
       localStorage.removeItem(localKey('draft'));
       restoreDeviceState();
-      localStorage.removeItem(DATA_KEY); localStorage.removeItem(SHA_KEY); localStorage.removeItem(DIRTY_KEY);
-      isDirty = false; remoteSha = ''; state = normalizeState(structuredClone(DEMO_STATE));
+      clearSyncCache();
       renderAll(); closeSheet('settingsModal'); showToast('已重置本地缓存');
-      if (cfg.token) pullFromGitHub(false);
+      if (cfg.token) syncWithGitHub();
     });
   }
 
@@ -2952,7 +3082,7 @@
     applyTheme(themeMode, false);
     syncTopbarHeight();
     window.addEventListener('resize', syncTopbarHeight);
-    rolloverDayIfNeeded(false);
+    if (!cfg.token || remoteSha) rolloverDayIfNeeded(Boolean(cfg.token));
     bindEvents();
     bindFocusAndReport();
     restoreDeviceState();
@@ -2977,7 +3107,11 @@
     };
     setInterval(refreshClock, 30000);
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) { refreshClock(); renderFocus(); }
+      if (!document.hidden) {
+        refreshClock();
+        renderFocus();
+        refreshRemote();
+      }
     });
     if ('serviceWorker' in navigator) {
       let swReloading = false;
@@ -2990,11 +3124,13 @@
         .then((reg) => reg.update().catch(() => {}))
         .catch(() => {});
     }
-    window.addEventListener('online', () => {
-      if (cfg.token && isDirty && !pushing) schedulePush();
-    });
-    if (cfg.token) pullFromGitHub(true);
-    else updateSyncUI('', '演示模式');
+    window.addEventListener('focus', () => refreshRemote());
+    window.addEventListener('online', () => refreshRemote(true));
+    setInterval(refreshRemote, 60000);
+    if (cfg.token) {
+      updateSyncUI(isDirty ? 'dirty' : '', isDirty ? '待同步' : '等待同步');
+      refreshRemote(true);
+    } else updateSyncUI('', '演示模式');
   }
 
   init();

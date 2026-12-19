@@ -8,11 +8,11 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="佐哥 OS" />
   <title>佐哥 OS · 个人生活控制台</title>
-  <link rel="manifest" href="./manifest.webmanifest?v=6.0.2" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=6.0.2" />
-  <link rel="apple-touch-icon" href="./icons/icon-192.png?v=6.0.2" />
+  <link rel="manifest" href="./manifest.webmanifest?v=7.0" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=7.0" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png?v=7.0" />
   <script>if(/;\s*wv\)|Android/i.test(navigator.userAgent))document.documentElement.classList.add('native-webview');</script>
-  <link rel="stylesheet" href="./styles.css?v=6.0.2" />
+  <link rel="stylesheet" href="./styles.css?v=7.0" />
 </head>
 <body>
   <!-- 顶部 Liquid Glass 工具栏（Functional Layer） -->
@@ -24,7 +24,7 @@
       <div class="brand-meta">
         <div class="brand-title">
           <span id="greeting">佐哥 OS</span>
-          <button type="button" class="ver-tag mono" id="appVersion" title="点击检查并强制更新前端版本">V6.0.2</button>
+          <button type="button" class="ver-tag mono" id="appVersion" title="点击检查并强制更新前端版本">V7.0</button>
         </div>
         <div class="brand-sub mono" id="headerDate">加载中</div>
       </div>
@@ -32,7 +32,8 @@
     <div class="topbar-actions">
       <button type="button" class="sync-pill" id="btnSync" title="点击立即同步">
         <span class="dot" id="syncDot"></span>
-        <span id="syncText">未连接</span>
+        <span id="syncText" aria-live="polite">未连接</span>
+        <span id="syncTime" class="sync-time mono"></span>
       </button>
       <button type="button" class="icon-btn" id="btnSettings" aria-label="设置">
         <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -89,7 +90,7 @@
       </div>
 
       <!-- 今日必做（iOS Inset Grouped List） -->
-      <div class="card card-list-wrap">
+      <div class="card card-list-wrap dashboard-tasks">
         <div class="card-head card-head-pad">
           <span class="card-title">今日任务 <span class="badge-count mono" id="taskProgress">0/0</span></span>
           <div class="head-right">
@@ -130,7 +131,7 @@
       </div>
 
       <!-- AI 留言 -->
-      <div class="card">
+      <div class="card dashboard-ai">
         <div class="card-head">
           <span class="card-title">AI 留言</span>
           <span class="muted small mono" id="aiMeta">--</span>
@@ -139,7 +140,7 @@
       </div>
 
       <!-- 近期死线 -->
-      <div class="card">
+      <div class="card dashboard-deadlines">
         <div class="card-head">
           <span class="card-title">近期截止</span>
           <span class="muted small mono">按日期排序</span>
@@ -148,7 +149,7 @@
       </div>
 
       <!-- 今日红线 -->
-      <div class="card">
+      <div class="card dashboard-habits">
         <div class="card-head">
           <span class="card-title">今日习惯</span>
           <span class="muted small mono" id="redlineCount">0 / 4</span>
@@ -204,7 +205,7 @@
       </div>
 
       <!-- 收支流水 -->
-      <div class="card card-list-wrap">
+      <div class="card card-list-wrap wallet-entries">
         <div class="card-head card-head-pad">
           <span class="card-title">收支流水</span>
           <div class="seg-tabs" id="walletFilterTabs">
@@ -345,7 +346,7 @@
 
     <!-- ==================== TAB 4: 速记 ==================== -->
     <section class="tab-panel chat-panel" id="tab-inbox">
-      <h1 class="sr-only">速记</h1>
+      <h1 class="page-large-title desktop-inbox-title">速记</h1>
 
       <!-- 常驻吸顶控制坞：待整理/已归档随时切换 + 置顶备忘 -->
       <div class="card pinned-bar-card glass">
@@ -396,7 +397,7 @@
         <option value="备忘">备忘</option>
         <option value="吐槽">吐槽</option>
       </select>
-      <button type="submit" class="btn-primary btn-send">发送</button>
+      <button type="submit" class="btn-primary btn-send" aria-keyshortcuts="Control+Enter Meta+Enter" title="发送（Ctrl / ⌘ + Enter）">发送</button>
     </form>
   </div>
 
@@ -427,6 +428,16 @@
       <span class="nav-label">速记</span>
     </button>
   </nav>
+
+  <dialog class="sync-conflict-dialog" id="syncConflictDialog" aria-labelledby="syncConflictTitle" aria-describedby="syncConflictHelp">
+    <h2 class="card-title" id="syncConflictTitle">选择要保留的改动</h2>
+    <p id="syncConflictHelp">两端修改了同一内容。请选择冲突的部分以哪一端为准，其余改动会继续合并。</p>
+    <form class="sync-conflict-actions" method="dialog">
+      <button type="submit" class="btn-ghost" value="later" autofocus>稍后处理</button>
+      <button type="submit" class="btn-mini btn-mini-tinted" value="remote">用云端</button>
+      <button type="submit" class="btn-primary" value="local">用本机</button>
+    </form>
+  </dialog>
 
   <!-- ==================== Apple Sheets（底部弹出抽屉） ==================== -->
 
@@ -818,6 +829,6 @@
     <button type="button" class="toast-undo-btn hidden" id="toastUndoBtn">撤销</button>
   </div>
 
-  <script src="./app.js?v=6.0.2"></script>
+  <script src="./app.js?v=7.0"></script>
 </body>
 </html>
