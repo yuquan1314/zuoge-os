@@ -2661,8 +2661,21 @@
       inboxInput.style.overflowY = inboxInput.scrollHeight > 110 ? 'auto' : 'hidden';
       syncComposerSpace(true);
     });
+    // 电脑端（鼠标/触控板）：Enter 发送，Shift+Enter 换行（微信电脑版习惯）；
+    // 手机/平板触屏保持 Enter 换行，靠发送按钮发送。Ctrl/Cmd+Enter 在所有设备仍可发送。
+    const isDesktopInput = window.matchMedia('(hover: hover) and (pointer: fine)');
+    const syncInboxPlaceholder = () => {
+      inboxInput.placeholder = isDesktopInput.matches
+        ? '记录想法（Enter 发送，Shift+Enter 换行）'
+        : '记录想法或语音输入';
+    };
+    syncInboxPlaceholder();
+    isDesktopInput.addEventListener?.('change', syncInboxPlaceholder);
     inboxInput.addEventListener('keydown', e => {
-      if (e.key !== 'Enter' || (!e.ctrlKey && !e.metaKey) || e.isComposing || e.keyCode === 229 || e.repeat) return;
+      if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229 || e.repeat) return;
+      const forceSend = e.ctrlKey || e.metaKey;
+      const desktopSend = isDesktopInput.matches && !e.shiftKey && !e.altKey;
+      if (!forceSend && !desktopSend) return; // Shift+Enter / 手机 Enter：保留浏览器默认换行
       e.preventDefault();
       if (!sendNote.disabled) inboxForm.requestSubmit(sendNote);
     });
