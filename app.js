@@ -1118,9 +1118,9 @@
     const remain = Math.max(0, cur - target);
     const pct = Math.max(0, Math.min(100, Math.round(((start - cur) / Math.max(1, start - target)) * 100)));
 
-    document.getElementById('curWeight').textContent = cur.toFixed(1);
+    document.getElementById('curWeight').textContent = cur.toFixed(2);
     document.getElementById('targetWeight').textContent = `${target.toFixed(1)} kg`;
-    document.getElementById('remainWeight').textContent = `${remain.toFixed(1)} kg`;
+    document.getElementById('remainWeight').textContent = `${remain.toFixed(2)} kg`;
     document.getElementById('weightBar').style.width = `${pct}%`;
     renderWeightChart(weights);
 
@@ -1168,7 +1168,7 @@
     // 阶段训练计划 + 运动打卡
     renderTrainingPlan();
     const lastSeven = weights.filter(w => w.date && w.date <= today && diffDays(today, w.date) < 7);
-    el('weightMean').textContent = lastSeven.length ? `近 7 天均重 ${(lastSeven.reduce((sum,w) => sum + Number(w.kg), 0) / lastSeven.length).toFixed(1)} kg · 已测 ${lastSeven.length} 天` : '近 7 天暂无测量';
+    el('weightMean').textContent = lastSeven.length ? `近 7 天均重 ${(lastSeven.reduce((sum,w) => sum + Number(w.kg), 0) / lastSeven.length).toFixed(2)} kg · 已测 ${lastSeven.length} 天` : '近 7 天暂无测量';
     const workouts = fit.workouts || [];
     const targetC = Number(fit.weeklyClimbTarget || 3);
     el('quickCount').textContent = `${workouts.length} / ${targetC}`;
@@ -1321,13 +1321,13 @@
 
     const sel = pts[activeIdx];
     const prevPt = activeIdx > 0 ? pts[activeIdx - 1] : null;
-    const stepDelta = prevPt ? Number((sel.kg - prevPt.kg).toFixed(1)) : 0;
-    const stepText = prevPt && Math.abs(stepDelta) >= 0.05
-      ? `<span class="${stepDelta < 0 ? 'chart-delta-down' : 'chart-delta-up'}">${stepDelta > 0 ? '+' : ''}${stepDelta.toFixed(1)} kg</span>`
+    const stepDelta = prevPt ? Number((sel.kg - prevPt.kg).toFixed(2)) : 0;
+    const stepText = prevPt && Math.abs(stepDelta) >= 0.005
+      ? `<span class="${stepDelta < 0 ? 'chart-delta-down' : 'chart-delta-up'}">${stepDelta > 0 ? '+' : ''}${stepDelta.toFixed(2)} kg</span>`
       : '';
-    const totalDelta = Number((pts[pts.length - 1].kg - pts[0].kg).toFixed(1));
+    const totalDelta = Number((pts[pts.length - 1].kg - pts[0].kg).toFixed(2));
     const totalClass = totalDelta <= 0 ? 'chart-delta-down' : 'chart-delta-up';
-    const totalLabel = `近 ${pts.length} 次 <span class="${totalClass}">${totalDelta > 0 ? '+' : ''}${totalDelta.toFixed(1)} kg</span>`;
+    const totalLabel = `近 ${pts.length} 次 <span class="${totalClass}">${totalDelta > 0 ? '+' : ''}${totalDelta.toFixed(2)} kg</span>`;
 
     const gridLines = [maxV, midV, minV].map((v) => {
       const y = yOf(v).toFixed(1);
@@ -1344,22 +1344,22 @@
       const isSel = idx === activeIdx;
       const showLabel = isSel || idx === 0 || idx === pts.length - 1 || pts.length <= 5;
       return `
-        <g class="chart-dot-hit" data-widx="${idx}" tabindex="0" role="button" aria-label="${esc(p.fullDate)} 体重 ${p.kg.toFixed(1)} 公斤">
+        <g class="chart-dot-hit" data-widx="${idx}" tabindex="0" role="button" aria-label="${esc(p.fullDate)} 体重 ${p.kg.toFixed(2)} 公斤">
           ${isSel ? `<line x1="${p.x.toFixed(1)}" y1="${padT}" x2="${p.x.toFixed(1)}" y2="${(padT + plotH).toFixed(1)}" stroke="${cAccent}" stroke-opacity="0.28" stroke-dasharray="2 2" />` : ''}
           ${isSel ? `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="7.5" fill="${cAccent}" fill-opacity="0.22" />` : ''}
           <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${isSel ? 3.8 : 2.5}" fill="${cAccent}" stroke="${cDotStroke}" stroke-width="1.5" />
           <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="14" fill="transparent" />
-          ${showLabel ? `<text x="${p.x.toFixed(1)}" y="${(p.y - 8).toFixed(1)}" fill="${isSel ? cLabelHi : cLabelLo}" font-size="10" font-family="ui-monospace,Menlo,monospace" font-weight="${isSel ? 600 : 400}" text-anchor="middle">${p.kg.toFixed(1)}</text>` : ''}
+          ${showLabel ? `<text x="${p.x.toFixed(1)}" y="${(p.y - 8).toFixed(1)}" fill="${isSel ? cLabelHi : cLabelLo}" font-size="9.5" font-family="ui-monospace,Menlo,monospace" font-weight="${isSel ? 600 : 400}" text-anchor="middle">${p.kg.toFixed(2)}</text>` : ''}
           <text x="${p.x.toFixed(1)}" y="${H - 6}" fill="${isSel ? cLabelHi : cAxis}" font-size="9" font-family="ui-monospace,Menlo,monospace" font-weight="${isSel ? 600 : 400}" text-anchor="middle">${p.date}</text>
         </g>
       `;
     }).join('');
 
-    const ariaDesc = `体重趋势图：共 ${pts.length} 次记录，从 ${pts[0].fullDate} 的 ${pts[0].kg.toFixed(1)} kg 变化至 ${pts[pts.length - 1].fullDate} 的 ${pts[pts.length - 1].kg.toFixed(1)} kg`;
+    const ariaDesc = `体重趋势图：共 ${pts.length} 次记录，从 ${pts[0].fullDate} 的 ${pts[0].kg.toFixed(2)} kg 变化至 ${pts[pts.length - 1].fullDate} 的 ${pts[pts.length - 1].kg.toFixed(2)} kg`;
 
     wrap.innerHTML = `
       <div class="chart-head mono">
-        <span class="chart-selected">${esc(sel.date)} · <strong>${sel.kg.toFixed(1)} kg</strong> ${stepText}</span>
+        <span class="chart-selected">${esc(sel.date)} · <strong>${sel.kg.toFixed(2)} kg</strong> ${stepText}</span>
         <span>${totalLabel}</span>
       </div>
       <svg viewBox="0 0 ${W} ${H}" width="100%" height="136" style="display:block;" role="img" aria-label="${esc(ariaDesc)}">
@@ -2441,7 +2441,7 @@
     document.getElementById('btnOpenWeightSheet').addEventListener('click', () => openSheet('sheetWeight'));
     document.getElementById('formAddWeight').addEventListener('submit', (e) => {
       e.preventDefault();
-      const kg = parseFloat(document.getElementById('inputWeight').value);
+      const kg = Number(parseFloat(document.getElementById('inputWeight').value).toFixed(2));
       if (!kg || kg < 40 || kg > 150) return;
       const today = todayStr();
       const idx = state.fitness.weights.findIndex((w) => w.date === today);
@@ -2453,7 +2453,7 @@
       saveLocalState();
       renderFitness();
       haptic(12);
-      showToast(`今日体重 ${kg.toFixed(1)} kg 已记录`);
+      showToast(`今日体重 ${kg.toFixed(2)} kg 已记录`);
     });
 
     document.getElementById('inputMealPhoto').addEventListener('change', async (e) => {

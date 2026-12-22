@@ -8,11 +8,11 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="佐哥 OS" />
   <title>佐哥 OS · 个人生活控制台</title>
-  <link rel="manifest" href="./manifest.webmanifest?v=7.0.2" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=7.0.2" />
-  <link rel="apple-touch-icon" href="./icons/icon-192.png?v=7.0.2" />
+  <link rel="manifest" href="./manifest.webmanifest?v=7.0.3" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=7.0.3" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png?v=7.0.3" />
   <script>if(/;\s*wv\)|Android/i.test(navigator.userAgent))document.documentElement.classList.add('native-webview');</script>
-  <link rel="stylesheet" href="./styles.css?v=7.0.2" />
+  <link rel="stylesheet" href="./styles.css?v=7.0.3" />
 </head>
 <body>
   <!-- 顶部 Liquid Glass 工具栏（Functional Layer） -->
@@ -24,7 +24,7 @@
       <div class="brand-meta">
         <div class="brand-title">
           <span id="greeting">佐哥 OS</span>
-          <button type="button" class="ver-tag mono" id="appVersion" title="点击检查并强制更新前端版本">V7.0.2</button>
+          <button type="button" class="ver-tag mono" id="appVersion" title="点击检查并强制更新前端版本">V7.0.3</button>
         </div>
         <div class="brand-sub mono" id="headerDate">加载中</div>
       </div>
@@ -633,7 +633,7 @@
         <button type="button" class="icon-btn" data-close="sheetWeight" aria-label="关闭"><svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
       <form id="formAddWeight" class="settings-form">
-        <label>空腹体重 (kg)<input type="number" inputmode="decimal" step="0.1" min="40" max="150" id="inputWeight" placeholder="79.5" required /></label>
+        <label>空腹体重 (kg)<input type="number" inputmode="decimal" step="0.01" min="40" max="150" id="inputWeight" placeholder="84.55" required /></label>
         <button type="submit" class="btn-primary btn-full mt-8">保存并更新曲线</button>
       </form>
     </div>
@@ -830,6 +830,6 @@
     <button type="button" class="toast-undo-btn hidden" id="toastUndoBtn">撤销</button>
   </div>
 
-  <script src="./app.js?v=7.0.2"></script>
+  <script src="./app.js?v=7.0.3"></script>
 </body>
 </html>
