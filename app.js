@@ -158,6 +158,46 @@
   let expenseEditBase = null;
   let editingExpPhotoPath = null;
 
+  const MEASURE_FIELDS = [
+    { key: 'chest', inputId: 'mChest', label: '胸围', unit: 'cm', delta: true },
+    { key: 'belly', inputId: 'mBelly', label: '腹围', unit: 'cm', delta: true },
+    { key: 'shoulder', inputId: 'mShoulder', label: '肩宽', unit: 'cm', delta: true },
+    { key: 'topLen', inputId: 'mTopLen', label: '衣长', unit: 'cm', delta: false },
+    { key: 'waist', inputId: 'mWaist', label: '裤腰', unit: 'cm', delta: true },
+    { key: 'hip', inputId: 'mHip', label: '臀围', unit: 'cm', delta: true },
+    { key: 'thigh', inputId: 'mThigh', label: '大腿', unit: 'cm', delta: true },
+    { key: 'pantsLen', inputId: 'mPantsLen', label: '裤长', unit: 'cm', delta: false },
+    { key: 'foot', inputId: 'mFoot', label: '脚长', unit: 'mm', delta: false }
+  ];
+  let measureFormState = { date: '', snapshot: {}, cleared: new Set() };
+
+  function toCents(val) {
+    const n = Number(val);
+    return Number.isFinite(n) ? Math.round(n * 100) : 0;
+  }
+
+  function fromCents(cents) {
+    return Number((cents / 100).toFixed(2));
+  }
+
+  function addMoney(a, b) {
+    return fromCents(toCents(a) + toCents(b));
+  }
+
+  function subMoney(a, b) {
+    return fromCents(toCents(a) - toCents(b));
+  }
+
+  function isValidMeasureNum(val) {
+    return typeof val === 'number' && Number.isFinite(val) && val > 0;
+  }
+
+  function getMealKcal(meal) {
+    if (!meal || meal.kcal === null || meal.kcal === undefined || meal.kcal === '') return null;
+    const n = Number(meal.kcal);
+    return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
+  }
+
   // ========== 日期与编解码工具 ==========
   function todayStr() {
     const d = new Date();
@@ -429,17 +469,32 @@
   }
 
   function saveLocalState(markDirty = true) {
+    const prevVersion = state.version;
+    const prevUpdatedAt = state.updatedAt;
+    const prevUpdatedBy = state.updatedBy;
     state.version = 4;
     state.updatedAt = new Date().toISOString();
     state.updatedBy = 'Zuoge-OS-PWA';
-    localStorage.setItem(DATA_KEY, JSON.stringify(state));
+    try {
+      localStorage.setItem(DATA_KEY, JSON.stringify(state));
+      if (markDirty) {
+        localStorage.setItem(DIRTY_KEY, '1');
+      }
+    } catch {
+      state.version = prevVersion;
+      state.updatedAt = prevUpdatedAt;
+      state.updatedBy = prevUpdatedBy;
+      showToast('本地保存失败：浏览器存储空间不足或被限制');
+      return false;
+    }
     if (markDirty) {
       revision++;
       isDirty = true;
-      localStorage.setItem(DIRTY_KEY, '1');
-      updateSyncUI('dirty', cfg.token ? '待同步' : '本地');
+      const dirtyLabel = !cfg.token ? '本地' : (navigator.onLine === false ? '待联网同步' : '待同步');
+      updateSyncUI('dirty', dirtyLabel);
       schedulePush();
     }
+    return true;
   }
 
   function haptic(ms = 10) {
@@ -546,10 +601,23 @@
   }
 
   function rememberRemote(sha, snapshot) {
-    localStorage.setItem(BASE_KEY, JSON.stringify({ sha, state: snapshot }));
-    localStorage.setItem(SHA_KEY, sha);
     remoteSha = sha;
     remoteBase = snapshot;
+    try {
+      localStorage.setItem(BASE_KEY, JSON.stringify({ sha, state: snapshot }));
+      localStorage.setItem(SHA_KEY, sha);
+    } catch {
+      // 存储受限时仍保留内存同步基线，避免中断当前会话
+    }
+  }
+
+  function persistStateCache(nextState) {
+    try {
+      localStorage.setItem(DATA_KEY, JSON.stringify(nextState));
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   function sameValue(a, b) {
@@ -561,17 +629,404 @@
       keys.every(key => Object.hasOwn(b, key) && sameValue(a[key], b[key]));
   }
 
-  function mergeStates(base, remote, local, preferRemote) {
+  const COLLECTION_LABELS = {
+    tasks: '任务',
+    deadlines: '截止日期',
+    pinnedMemos: '置顶备忘',
+    inbox: '速记',
+    schedule: '作息时段',
+    'finance.expenses': '支出记录',
+    'finance.incomes': '入账记录',
+    'finance.wishlist': '心愿目标',
+    'finance.subscriptions': '月度订阅',
+    'finance.debts': '负债记录',
+    'fitness.workouts': '本周运动',
+    'fitness.pastWorkouts': '历史运动',
+    'fitness.weights': '体重记录',
+    'fitness.measurements': '身体围度',
+    'fitness.mealPhotos': '餐盘照片',
+    'streak.history': '每日结算',
+    focusSessions: '专注记录',
+    'personalHabits.rhythm.logs': '节律记录',
+    'personalHabits.handCare.photos': '手部对比照',
+    'personalHabits.bodyCheck.photos': '身材状态照'
+  };
+
+  function describeCollection(path) {
+    if (COLLECTION_LABELS[path]) return COLLECTION_LABELS[path];
+    if (path.startsWith('finance.monthlyArchive.')) return '归档支出';
+    return path || '记录';
+  }
+
+  function clipText(text, max = 36) {
+    const s = String(text || '').replace(/\s+/g, ' ').trim();
+    return s.length > max ? `${s.slice(0, max)}…` : s;
+  }
+
+  function summarizeRecord(path, item, oldItem = null) {
+    if (!item || typeof item !== 'object') return String(item ?? '');
+    if (path === 'tasks' || path === 'deadlines' || path === 'pinnedMemos' || path === 'schedule') {
+      const curTitle = clipText(item.title || item.id);
+      if (oldItem && oldItem.title && item.title && oldItem.title !== item.title) {
+        return `「${clipText(oldItem.title, 20)}」→「${clipText(item.title, 20)}」`;
+      }
+      const diffs = [];
+      if (oldItem && oldItem.done !== item.done) diffs.push(item.done ? '标为已完成' : '改为未完成');
+      if (oldItem && oldItem.date !== item.date) diffs.push(`日期改为 ${item.date || '未设'}`);
+      if (oldItem && oldItem.tag !== item.tag) diffs.push(`标签改为 ${item.tag || '无'}`);
+      if (oldItem && oldItem.archived !== item.archived) diffs.push(item.archived ? '已归档' : '取消归档');
+      return diffs.length ? `「${curTitle}」（${diffs.join('、')}）` : `「${curTitle}」`;
+    }
+    if (path === 'inbox') {
+      return `「${clipText(item.text || '速记')}」${item.tag ? ` [${item.tag}]` : ''}`;
+    }
+    if (path === 'finance.expenses' || path.startsWith('finance.monthlyArchive.')) {
+      return `${clipText(item.label || item.cat || '支出')}（¥${Number(item.amount || 0).toFixed(2)}）`;
+    }
+    if (path === 'finance.incomes') {
+      return `${clipText(item.label || '入账')}（+¥${Number(item.amount || 0).toFixed(2)}）`;
+    }
+    if (path === 'finance.wishlist') {
+      return `${clipText(item.name || '心愿')}（¥${Number(item.price || 0).toFixed(2)}${item.done ? ' · 已解锁' : ''}）`;
+    }
+    if (path === 'finance.subscriptions') {
+      return `${clipText(item.name || '订阅')}（¥${Number(item.monthlyCny || 0).toFixed(2)}/月）`;
+    }
+    if (path === 'fitness.workouts' || path === 'fitness.pastWorkouts') {
+      return `${item.date || ''} ${item.type || '运动'} ${item.mins || 0}min`.trim();
+    }
+    if (path === 'fitness.weights') {
+      return `${item.date || ''} 体重 ${Number(item.kg || 0).toFixed(2)} kg`.trim();
+    }
+    if (path === 'fitness.measurements') {
+      return `${item.date || ''} 身体围度记录`.trim();
+    }
+    return clipText(item.title || item.label || item.name || item.text || item.date || item.id || '记录');
+  }
+
+  function formatFieldValue(val) {
+    if (val === undefined || val === null || val === '') return '空';
+    if (typeof val === 'boolean') return val ? '是' : '否';
+    if (typeof val === 'number') return String(val);
+    if (typeof val === 'string') return clipText(val, 40);
+    if (Array.isArray(val)) return `${val.length} 项记录`;
+    return '复合内容';
+  }
+
+  function isCalibrationEntry(item) {
+    return Boolean(item && (item.source === 'calibrate' || /余额校准/.test(String(item.label || ''))));
+  }
+
+  function incomeTargetOf(inc) {
+    return inc?.target === 'pool' ? 'pool' : 'budget';
+  }
+
+  function sortIncomesDeterministic(list) {
+    return list.slice().sort((a, b) =>
+      String(a.date || '').localeCompare(String(b.date || '')) ||
+      String(a.time || '').localeCompare(String(b.time || '')) ||
+      String(a.id || '').localeCompare(String(b.id || ''))
+    );
+  }
+
+  function wishlistRedeemChanged(beforeList, afterList) {
+    const oldMap = new Map((beforeList || []).map(w => [w.id, w]));
+    const newMap = new Map((afterList || []).map(w => [w.id, w]));
+    for (const [id, oldItem] of oldMap) {
+      const nextItem = newMap.get(id);
+      if (!nextItem) {
+        if (oldItem?.done) return true;
+        continue;
+      }
+      if (Boolean(oldItem?.done) !== Boolean(nextItem?.done)) return true;
+      if (nextItem?.done && toCents(oldItem?.price) !== toCents(nextItem?.price)) return true;
+    }
+    for (const [id, nextItem] of newMap) {
+      if (!oldMap.has(id) && nextItem?.done) return true;
+    }
+    return false;
+  }
+
+  function summarizeFinanceSide(fin, scope) {
+    const incs = (fin?.incomes || []);
+    const exps = (fin?.expenses || []);
+    const budgetIncs = incs.filter(i => incomeTargetOf(i) === 'budget');
+    const poolIncs = incs.filter(i => incomeTargetOf(i) === 'pool');
+    if (scope === 'pool') {
+      const doneCnt = (fin?.wishlist || []).filter(w => w.done).length;
+      return `心愿基金池 ¥${Number(fin?.savingsPool || 0).toFixed(2)} · 基金池入账 ${poolIncs.length} 笔 · 已解锁心愿 ${doneCnt} 项`;
+    }
+    if (scope === 'budget') {
+      return `本周预算 ¥${Number(fin?.weeklyBudget || 0).toFixed(2)} · 预算入账 ${budgetIncs.length} 笔`;
+    }
+    if (scope === 'cashflow') {
+      return `本周预算 ¥${Number(fin?.weeklyBudget || 0).toFixed(2)} · 预算入账 ${budgetIncs.length} 笔 · 支出 ${exps.length} 笔`;
+    }
+    return `周起始 ${fin?.weekStart || '--'} · 周预算 ¥${Number(fin?.weeklyBudget || 0).toFixed(2)} · 基金池 ¥${Number(fin?.savingsPool || 0).toFixed(2)} · 支出 ${exps.length} 笔 · 入账 ${incs.length} 笔`;
+  }
+
+  function mergeStates(base, remote, local, resolution = null) {
     let hasConflict = false;
+    const conflicts = [];
     const metadata = new Set(['version', 'updatedAt', 'updatedBy']);
     const dateLists = new Set(['weights', 'measurements', 'history']);
     const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-    function mergeValue(before, theirs, ours, field = '') {
-      if (sameValue(ours, before)) return theirs;
-      if (sameValue(theirs, before) || sameValue(theirs, ours)) return ours;
+    const legacyPreferRemote = typeof resolution === 'boolean' ? resolution : null;
+    const choiceMap = (resolution && typeof resolution === 'object' && resolution.choices) ? resolution.choices : null;
+    const getChoice = (key) => (choiceMap && Object.hasOwn(choiceMap, key) ? choiceMap[key] : null);
+
+    // 预扫描归档搬移集合，用于区分「跨周归档搬移」与「真正删除」
+    const remotePastWorkoutIds = new Set((remote?.fitness?.pastWorkouts || []).map(x => x?.id).filter(Boolean));
+    const localPastWorkoutIds = new Set((local?.fitness?.pastWorkouts || []).map(x => x?.id).filter(Boolean));
+    const remoteArchivedExpenseIds = new Set(Object.values(remote?.finance?.monthlyArchive || {}).flat().map(x => x?.id).filter(Boolean));
+    const localArchivedExpenseIds = new Set(Object.values(local?.finance?.monthlyArchive || {}).flat().map(x => x?.id).filter(Boolean));
+    const movedWorkoutEdits = new Map();
+    const movedExpenseEdits = new Map();
+
+    function isArchivedMove(path, id, removedSide) {
+      if (path === 'fitness.workouts') {
+        return removedSide === 'remote' ? remotePastWorkoutIds.has(id) : localPastWorkoutIds.has(id);
+      }
+      if (path === 'finance.expenses') {
+        return removedSide === 'remote' ? remoteArchivedExpenseIds.has(id) : localArchivedExpenseIds.has(id);
+      }
+      return false;
+    }
+
+    function recordFieldConflict(path, theirs, ours, label = '') {
+      const key = `field:${path}`;
+      const picked = getChoice(key) || (legacyPreferRemote === null ? null : (legacyPreferRemote ? 'remote' : 'local'));
+      if (picked === 'remote') return structuredClone(theirs);
+      if (picked === 'local') return structuredClone(ours);
+      hasConflict = true;
+      conflicts.push({
+        key,
+        kind: 'field',
+        path,
+        collectionLabel: label || describeCollection(path.split('.')[0]),
+        summary: `字段「${path}」在两端被改为不同值`,
+        remoteSummary: formatFieldValue(theirs),
+        localSummary: formatFieldValue(ours)
+      });
+      return structuredClone(ours);
+    }
+
+    function mergeFinance(beforeFin, remoteFin, localFin) {
+      if (sameValue(localFin, beforeFin)) return structuredClone(remoteFin);
+      if (sameValue(remoteFin, beforeFin) || sameValue(remoteFin, localFin)) return structuredClone(localFin);
+
+      const bFin = beforeFin || {};
+      const rFin = remoteFin || {};
+      const lFin = localFin || {};
+
+      // 1) 跨周结算并发：不能静默把旧周账目或预算混进新周
+      if ((bFin.weekStart || '') !== (rFin.weekStart || '') || (bFin.weekStart || '') !== (lFin.weekStart || '')) {
+        const key = 'finance:week';
+        const picked = getChoice(key) || (legacyPreferRemote === null ? null : (legacyPreferRemote ? 'remote' : 'local'));
+        if (picked === 'remote') return structuredClone(rFin);
+        if (picked === 'local') return structuredClone(lFin);
+        hasConflict = true;
+        conflicts.push({
+          key,
+          kind: 'finance',
+          scope: 'week',
+          title: '跨周结算与账目改动冲突',
+          reason: '一端开启了新一周，同时另一端改动了账目。为避免预算与流水错位，请整组选择保留哪一端账目（不影响任务与速记合并）。',
+          remoteSummary: summarizeFinanceSide(rFin, 'week'),
+          localSummary: summarizeFinanceSide(lFin, 'week')
+        });
+        return structuredClone(lFin);
+      }
+
+      // 2) 同周合并：按预算 / 心愿基金池两个目标独立核对
+      const baseIncs = bFin.incomes || [];
+      const remoteIncs = rFin.incomes || [];
+      const localIncs = lFin.incomes || [];
+      const baseIncMap = new Map(baseIncs.map(i => [i.id, i]));
+      const remoteIncMap = new Map(remoteIncs.map(i => [i.id, i]));
+      const localIncMap = new Map(localIncs.map(i => [i.id, i]));
+
+      const baseExps = bFin.expenses || [];
+      const remoteExps = rFin.expenses || [];
+      const localExps = lFin.expenses || [];
+      const baseExpMap = new Map(baseExps.map(e => [e.id, e]));
+
+      const rHasCalib = remoteIncs.some(i => !baseIncMap.has(i.id) && isCalibrationEntry(i)) ||
+        remoteExps.some(e => !baseExpMap.has(e.id) && isCalibrationEntry(e));
+      const lHasCalib = localIncs.some(i => !baseIncMap.has(i.id) && isCalibrationEntry(i)) ||
+        localExps.some(e => !baseExpMap.has(e.id) && isCalibrationEntry(e));
+
+      const rWishRedeem = wishlistRedeemChanged(bFin.wishlist, rFin.wishlist);
+      const lWishRedeem = wishlistRedeemChanged(bFin.wishlist, lFin.wishlist);
+
+      let ownedExpensesSide = null;
+      let ownedWishlistSide = null;
+
+      function resolveTarget(target) {
+        const field = target === 'pool' ? 'savingsPool' : 'weeklyBudget';
+        const baseC = toCents(bFin[field]);
+        const remoteC = toCents(rFin[field]);
+        const localC = toCents(lFin[field]);
+        const rDelta = remoteC - baseC;
+        const lDelta = localC - baseC;
+
+        const baseT = baseIncs.filter(i => incomeTargetOf(i) === target);
+        const remoteT = remoteIncs.filter(i => incomeTargetOf(i) === target);
+        const localT = localIncs.filter(i => incomeTargetOf(i) === target);
+
+        const rNewT = remoteT.filter(i => !baseIncMap.has(i.id));
+        const lNewT = localT.filter(i => !baseIncMap.has(i.id));
+        const rDelT = baseT.filter(i => !remoteIncMap.has(i.id));
+        const lDelT = baseT.filter(i => !localIncMap.has(i.id));
+        const rEdT = baseT.filter(i => remoteIncMap.has(i.id) && !sameValue(remoteIncMap.get(i.id), i));
+        const lEdT = baseT.filter(i => localIncMap.has(i.id) && !sameValue(localIncMap.get(i.id), i));
+        // 若某笔基线入账从另一目标改到当前目标，也视为基线入账被编辑
+        const rMovedInT = remoteT.filter(i => baseIncMap.has(i.id) && incomeTargetOf(baseIncMap.get(i.id)) !== target);
+        const lMovedInT = localT.filter(i => baseIncMap.has(i.id) && incomeTargetOf(baseIncMap.get(i.id)) !== target);
+
+        const rTouched = rDelta !== 0 || rNewT.length > 0 || rDelT.length > 0 || rEdT.length > 0 || rMovedInT.length > 0 ||
+          (target === 'pool' && rWishRedeem) || (target === 'budget' && rHasCalib);
+        const lTouched = lDelta !== 0 || lNewT.length > 0 || lDelT.length > 0 || lEdT.length > 0 || lMovedInT.length > 0 ||
+          (target === 'pool' && lWishRedeem) || (target === 'budget' && lHasCalib);
+
+        const rTouchedCashflow = rTouched || !sameValue(baseExps, remoteExps);
+        const lTouchedCashflow = lTouched || !sameValue(baseExps, localExps);
+        const calibCollision = target === 'budget' && ((rHasCalib && lTouchedCashflow) || (lHasCalib && rTouchedCashflow));
+
+        if (!calibCollision && !rTouched && !lTouched) {
+          return { value: fromCents(baseC), incomes: structuredClone(baseT) };
+        }
+        if (!calibCollision && rTouched && !lTouched) {
+          return { value: fromCents(remoteC), incomes: structuredClone(remoteT) };
+        }
+        if (!calibCollision && !rTouched && lTouched) {
+          return { value: fromCents(localC), incomes: structuredClone(localT) };
+        }
+
+        // 两端均改动当前目标：仅当同周、纯普通新增入账且两端增量均被新增流水精确解释时自动合并
+        const rNewMap = new Map(rNewT.map(i => [i.id, i]));
+        let sameIdDiff = false;
+        for (const li of lNewT) {
+          if (rNewMap.has(li.id) && !sameValue(rNewMap.get(li.id), li)) {
+            sameIdDiff = true;
+            break;
+          }
+        }
+        const allOrdinaryPositive = [...rNewT, ...lNewT].every(i =>
+          !isCalibrationEntry(i) && Number.isFinite(Number(i.amount)) && toCents(i.amount) > 0
+        );
+        const rNewSum = rNewT.reduce((sum, i) => sum + toCents(i.amount), 0);
+        const lNewSum = lNewT.reduce((sum, i) => sum + toCents(i.amount), 0);
+
+        const canAutoMerge =
+          !calibCollision &&
+          rDelT.length === 0 && lDelT.length === 0 &&
+          rEdT.length === 0 && lEdT.length === 0 &&
+          rMovedInT.length === 0 && lMovedInT.length === 0 &&
+          !sameIdDiff &&
+          allOrdinaryPositive &&
+          !(target === 'pool' && (rWishRedeem || lWishRedeem)) &&
+          rNewSum === rDelta &&
+          lNewSum === lDelta;
+
+        if (canAutoMerge) {
+          const uniqueMap = new Map();
+          for (const item of [...rNewT, ...lNewT]) {
+            if (!uniqueMap.has(item.id)) uniqueMap.set(item.id, structuredClone(item));
+          }
+          const uniqueNew = sortIncomesDeterministic(Array.from(uniqueMap.values()));
+          const addedCents = uniqueNew.reduce((sum, i) => sum + toCents(i.amount), 0);
+          return {
+            value: fromCents(baseC + addedCents),
+            incomes: [...structuredClone(baseT), ...uniqueNew]
+          };
+        }
+
+        // 无法安全推断：阻止自动写回，按成对账目冲突交由用户确认
+        const scope = target === 'pool' ? 'pool' : (calibCollision ? 'cashflow' : 'budget');
+        const key = `finance:${scope}`;
+        const picked = getChoice(key) || (legacyPreferRemote === null ? null : (legacyPreferRemote ? 'remote' : 'local'));
+
+        let reason = '两端同时改动了相关账目，无法安全自动推算最终金额。选择一端将同时采用该端的余额与对应流水，避免账目失配。';
+        if (calibCollision) reason = '一端执行了余额校准，另一端同时改动了支出或预算。为避免重复抵扣，请成组选择保留哪一端账目。';
+        else if (sameIdDiff) reason = '两端存在相同 ID 但金额或内容不同的入账记录，请核对后选择保留哪一端。';
+        else if (target === 'pool' && (rWishRedeem || lWishRedeem)) reason = '一端兑换了心愿目标，另一端同时改动了心愿基金池。请成组选择保留哪一端的基金池与心愿状态。';
+        else if (rDelT.length || lDelT.length) reason = '一端删除/撤销了入账，另一端同时改动了预算或新增入账，请核对后选择保留哪一端。';
+        else if (rNewSum !== rDelta || lNewSum !== lDelta) reason = '一端手动调整了预算/基金池，另一端同时新增或修改了入账，请核对后选择保留哪一端。';
+
+        if (picked === 'remote') {
+          if (scope === 'cashflow') ownedExpensesSide = 'remote';
+          if (target === 'pool' && (rWishRedeem || lWishRedeem)) ownedWishlistSide = 'remote';
+          return { value: fromCents(remoteC), incomes: structuredClone(remoteT) };
+        }
+        if (picked === 'local') {
+          if (scope === 'cashflow') ownedExpensesSide = 'local';
+          if (target === 'pool' && (rWishRedeem || lWishRedeem)) ownedWishlistSide = 'local';
+          return { value: fromCents(localC), incomes: structuredClone(localT) };
+        }
+
+        hasConflict = true;
+        conflicts.push({
+          key,
+          kind: 'finance',
+          scope,
+          title: target === 'pool' ? '心愿基金池与流水冲突' : (calibCollision ? '余额校准与账目并发冲突' : '本周预算与入账冲突'),
+          reason,
+          remoteSummary: summarizeFinanceSide(rFin, scope),
+          localSummary: summarizeFinanceSide(lFin, scope)
+        });
+        if (scope === 'cashflow') ownedExpensesSide = 'local';
+        if (target === 'pool' && (rWishRedeem || lWishRedeem)) ownedWishlistSide = 'local';
+        return { value: fromCents(localC), incomes: structuredClone(localT) };
+      }
+
+      const budgetRes = resolveTarget('budget');
+      const poolRes = resolveTarget('pool');
+
+      // 组合入账列表：保留基线相对顺序 + 相对基线新增的入账按确定顺序排列（确保交换两端次序结果完全一致）
+      const combinedIncsMap = new Map();
+      for (const inc of [...budgetRes.incomes, ...poolRes.incomes]) {
+        if (!combinedIncsMap.has(inc.id)) combinedIncsMap.set(inc.id, inc);
+      }
+      const orderedBaseIncs = [];
+      for (const bInc of baseIncs) {
+        if (combinedIncsMap.has(bInc.id)) orderedBaseIncs.push(combinedIncsMap.get(bInc.id));
+      }
+      const orderedNewIncs = sortIncomesDeterministic(
+        Array.from(combinedIncsMap.values()).filter(inc => !baseIncMap.has(inc.id))
+      );
+
+      const specialKeys = new Set(['weeklyBudget', 'savingsPool', 'incomes']);
+      const allKeys = new Set([...Object.keys(rFin), ...Object.keys(lFin)]);
+      const out = {};
+      for (const key of allKeys) {
+        if (specialKeys.has(key)) continue;
+        if (key === 'expenses' && ownedExpensesSide) {
+          out.expenses = structuredClone(ownedExpensesSide === 'remote' ? rFin.expenses : lFin.expenses);
+          continue;
+        }
+        if (key === 'wishlist' && ownedWishlistSide) {
+          out.wishlist = structuredClone(ownedWishlistSide === 'remote' ? rFin.wishlist : lFin.wishlist);
+          continue;
+        }
+        const val = mergeValue(bFin[key], rFin[key], lFin[key], key, `finance.${key}`);
+        if (val !== undefined) out[key] = val;
+      }
+      out.weeklyBudget = budgetRes.value;
+      out.savingsPool = poolRes.value;
+      out.incomes = [...orderedBaseIncs, ...orderedNewIncs];
+      return out;
+    }
+
+    function mergeValue(before, theirs, ours, field = '', path = '') {
+      if (sameValue(ours, before)) return structuredClone(theirs);
+      if (sameValue(theirs, before) || sameValue(theirs, ours)) return structuredClone(ours);
+      if (path === 'finance' && isObject(theirs) && isObject(ours) && (before === undefined || isObject(before))) {
+        return mergeFinance(before, theirs, ours);
+      }
       if (field === 'redlines' && theirs?.date && ours?.date && theirs.date !== ours.date) {
-        return theirs.date > ours.date ? theirs : ours;
+        return structuredClone(theirs.date > ours.date ? theirs : ours);
       }
       if (Array.isArray(theirs) && Array.isArray(ours) && (before === undefined || Array.isArray(before))) {
         const key = dateLists.has(field) ? 'date' : 'id';
@@ -582,9 +1037,58 @@
           const ids = new Set([...remoteById.keys(), ...localById.keys()]);
           const entries = [];
           for (const id of ids) {
-            // 删除和编辑撞在同一条记录上时保留删除，避免从旧快照恢复已删记录。
-            if (oldById.has(id) && (!remoteById.has(id) || !localById.has(id))) continue;
-            entries.push(mergeValue(oldById.get(id), remoteById.get(id), localById.get(id), 'record'));
+            const oldItem = oldById.get(id);
+            const remoteItem = remoteById.get(id);
+            const localItem = localById.get(id);
+
+            // 仅有一端删除了基线已存在的记录
+            if (oldById.has(id) && (!remoteById.has(id) || !localById.has(id))) {
+              const deletedBy = !remoteById.has(id) ? 'remote' : 'local';
+              const editedBy = deletedBy === 'remote' ? 'local' : 'remote';
+              const survivingItem = deletedBy === 'remote' ? localItem : remoteItem;
+
+              // 区分归档搬移与真正删除
+              if (isArchivedMove(path, id, deletedBy)) {
+                if (!sameValue(survivingItem, oldItem)) {
+                  if (path === 'fitness.workouts') movedWorkoutEdits.set(id, { oldItem, editedItem: survivingItem });
+                  if (path === 'finance.expenses') movedExpenseEdits.set(id, { oldItem, editedItem: survivingItem });
+                }
+                continue;
+              }
+
+              // 删除对未改动：仍然删除，不复活
+              if (sameValue(survivingItem, oldItem)) continue;
+
+              // 删除对实际编辑：保留选择权（不静默丢失）
+              const conflictKey = `del-edit:${path}:${id}`;
+              const picked = getChoice(conflictKey);
+              if (picked === 'keep') {
+                entries.push(structuredClone(survivingItem));
+                continue;
+              }
+              if (picked === 'delete') continue;
+              if (legacyPreferRemote !== null) {
+                const keep = (legacyPreferRemote && editedBy === 'remote') || (!legacyPreferRemote && editedBy === 'local');
+                if (keep) entries.push(structuredClone(survivingItem));
+                continue;
+              }
+
+              hasConflict = true;
+              conflicts.push({
+                key: conflictKey,
+                kind: 'delete-edit',
+                path,
+                recordId: id,
+                collectionLabel: describeCollection(path),
+                summary: summarizeRecord(path, survivingItem, oldItem),
+                deletedBy,
+                editedBy
+              });
+              entries.push(structuredClone(survivingItem));
+              continue;
+            }
+
+            entries.push(mergeValue(oldItem, remoteItem, localItem, 'record', `${path}[${id}]`));
           }
           return entries;
         }
@@ -593,22 +1097,127 @@
         const keys = new Set([...Object.keys(theirs), ...Object.keys(ours)]);
         const entries = [];
         for (const key of keys) {
+          const nextPath = path ? `${path}.${key}` : key;
           const value = !field && metadata.has(key) ? ours[key]
-            : mergeValue(before?.[key], theirs[key], ours[key], key);
+            : mergeValue(before?.[key], theirs[key], ours[key], key, nextPath);
           if (value !== undefined) entries.push([key, value]);
         }
         return Object.fromEntries(entries);
       }
-      hasConflict = true;
-      return preferRemote ? theirs : ours;
+      return recordFieldConflict(path || field || 'value', theirs, ours);
     }
 
-    const merged = mergeValue(base, remote, local);
-    const archivedWorkoutIds = new Set(merged.fitness.pastWorkouts.map(item => item.id));
-    merged.fitness.workouts = merged.fitness.workouts.filter(item => !archivedWorkoutIds.has(item.id));
-    const archivedExpenseIds = new Set(Object.values(merged.finance.monthlyArchive).flat().map(item => item.id));
-    merged.finance.expenses = merged.finance.expenses.filter(item => !archivedExpenseIds.has(item.id));
-    return { merged, hasConflict };
+    const merged = mergeValue(base, remote, local, '', '');
+
+    // 处理归档搬移时的并发编辑，同时去重防止运动与账目重复
+    if (merged?.fitness) {
+      merged.fitness.pastWorkouts = merged.fitness.pastWorkouts || [];
+      merged.fitness.workouts = merged.fitness.workouts || [];
+      if (movedWorkoutEdits.size) {
+        merged.fitness.pastWorkouts = merged.fitness.pastWorkouts.map(item => {
+          const mv = movedWorkoutEdits.get(item.id);
+          if (!mv) return item;
+          return mergeValue(mv.oldItem, item, mv.editedItem, 'record', `fitness.pastWorkouts[${item.id}]`);
+        });
+      }
+      const seenPastW = new Set();
+      merged.fitness.pastWorkouts = merged.fitness.pastWorkouts.filter(item => {
+        if (!item?.id) return true;
+        if (seenPastW.has(item.id)) return false;
+        seenPastW.add(item.id);
+        return true;
+      });
+      const archivedWorkoutIds = new Set(merged.fitness.pastWorkouts.map(item => item.id));
+      merged.fitness.workouts = merged.fitness.workouts.filter(item => !archivedWorkoutIds.has(item.id));
+    }
+
+    if (merged?.finance) {
+      merged.finance.monthlyArchive = merged.finance.monthlyArchive || {};
+      merged.finance.expenses = merged.finance.expenses || [];
+      for (const mk of Object.keys(merged.finance.monthlyArchive)) {
+        const seenArch = new Set();
+        merged.finance.monthlyArchive[mk] = (merged.finance.monthlyArchive[mk] || []).map(item => {
+          const mv = movedExpenseEdits.get(item.id);
+          if (!mv) return item;
+          return mergeValue(mv.oldItem, item, mv.editedItem, 'record', `finance.monthlyArchive.${mk}[${item.id}]`);
+        }).filter(item => {
+          if (!item?.id) return true;
+          if (seenArch.has(item.id)) return false;
+          seenArch.add(item.id);
+          return true;
+        });
+      }
+      const archivedExpenseIds = new Set(Object.values(merged.finance.monthlyArchive).flat().map(item => item.id));
+      merged.finance.expenses = merged.finance.expenses.filter(item => !archivedExpenseIds.has(item.id));
+    }
+
+    return { merged, hasConflict, conflicts };
+  }
+
+  function renderSyncConflictDialog(conflicts, { staleNotice = false } = {}) {
+    const listEl = el('syncConflictList');
+    const noticeEl = el('syncConflictNotice');
+    const applyBtn = el('btnApplySyncConflict');
+    if (noticeEl) {
+      noticeEl.textContent = '检测到云端或本机刚有新改动，已按最新版本重新核对冲突，请重新确认。';
+      noticeEl.classList.toggle('hidden', !staleNotice);
+    }
+    if (!listEl) return;
+    listEl.innerHTML = conflicts.map((item) => {
+      if (item.kind === 'delete-edit') {
+        const whoText = item.deletedBy === 'remote' ? '云端已删除 · 本机已修改' : '本机已删除 · 云端已修改';
+        return `
+          <div class="sync-conflict-item" data-ckey="${esc(item.key)}">
+            <div class="sync-conflict-item-head">
+              <span class="sync-conflict-badge">${esc(item.collectionLabel)}</span>
+              <span class="sync-conflict-who">${esc(whoText)}</span>
+            </div>
+            <div class="sync-conflict-summary">${esc(item.summary)}</div>
+            <div class="sync-conflict-choices">
+              <button type="button" class="sync-conflict-choice" data-ckey="${esc(item.key)}" data-cval="keep" aria-pressed="false">保留修改</button>
+              <button type="button" class="sync-conflict-choice" data-ckey="${esc(item.key)}" data-cval="delete" aria-pressed="false">确认删除</button>
+            </div>
+          </div>
+        `;
+      }
+      if (item.kind === 'finance') {
+        return `
+          <div class="sync-conflict-item" data-ckey="${esc(item.key)}">
+            <div class="sync-conflict-item-head">
+              <span class="sync-conflict-badge">账目核对</span>
+              <span class="sync-conflict-who">${esc(item.title)}</span>
+            </div>
+            <div class="sync-conflict-summary">${esc(item.reason)}</div>
+            <div class="sync-conflict-diff mono">
+              <div>云端：${esc(item.remoteSummary)}</div>
+              <div>本机：${esc(item.localSummary)}</div>
+            </div>
+            <div class="sync-conflict-choices">
+              <button type="button" class="sync-conflict-choice" data-ckey="${esc(item.key)}" data-cval="remote" aria-pressed="false">采用云端账目</button>
+              <button type="button" class="sync-conflict-choice" data-ckey="${esc(item.key)}" data-cval="local" aria-pressed="false">采用本机账目</button>
+            </div>
+          </div>
+        `;
+      }
+      return `
+        <div class="sync-conflict-item" data-ckey="${esc(item.key)}">
+          <div class="sync-conflict-item-head">
+            <span class="sync-conflict-badge">${esc(item.collectionLabel || '字段冲突')}</span>
+            <span class="sync-conflict-who">两端修改不一致</span>
+          </div>
+          <div class="sync-conflict-summary">${esc(item.summary)}</div>
+          <div class="sync-conflict-diff mono">
+            <div>云端：${esc(item.remoteSummary)}</div>
+            <div>本机：${esc(item.localSummary)}</div>
+          </div>
+          <div class="sync-conflict-choices">
+            <button type="button" class="sync-conflict-choice" data-ckey="${esc(item.key)}" data-cval="remote" aria-pressed="false">用云端</button>
+            <button type="button" class="sync-conflict-choice" data-ckey="${esc(item.key)}" data-cval="local" aria-pressed="false">用本机</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+    if (applyBtn) applyBtn.disabled = true;
   }
 
   function schedulePush() {
@@ -664,23 +1273,24 @@
             if (!silent) showToast('缺少原始同步版本，改动仍保存在本机');
             return;
           }
-          const reviewed = resolution?.sha === sha && resolution.revision === revision;
-          const { merged, hasConflict } = mergeStates(before, remote, state, reviewed && resolution.choice === 'remote');
-          if (hasConflict && !reviewed) {
+          const reviewed = Boolean(resolution && resolution.sha === sha && resolution.revision === revision);
+          const { merged, hasConflict, conflicts } = mergeStates(before, remote, state, reviewed ? resolution : null);
+          if (hasConflict) {
             updateSyncUI('error', '同步有冲突');
-            if (!silent) {
-              pendingSyncConflict = { sha, revision };
+            if (!silent || resolution) {
+              pendingSyncConflict = { sha, revision, conflicts, selected: {} };
+              renderSyncConflictDialog(conflicts, { staleNotice: Boolean(resolution && !reviewed) });
               conflictDialog.returnValue = '';
               conflictDialog.showModal();
             }
             return;
           }
           state = merged;
-          localStorage.setItem(DATA_KEY, JSON.stringify(state));
+          persistStateCache(state);
           renderAll();
         } else if (!isDirty && (sha !== remoteSha || !remoteBase)) {
           state = structuredClone(remote);
-          localStorage.setItem(DATA_KEY, JSON.stringify(state));
+          persistStateCache(state);
           renderAll();
         }
         if (remoteBase !== remote) rememberRemote(sha, remote);
@@ -764,8 +1374,19 @@
   }
 
   function expensesOn(date) {
-    const fin = state.finance;
-    return [...(fin.monthlyArchive[monthKey(date)] || []), ...fin.expenses].filter(e => e.date === date);
+    const fin = state.finance || {};
+    const combined = [...((fin.monthlyArchive || {})[monthKey(date)] || []), ...(fin.expenses || [])];
+    const seen = new Set();
+    const out = [];
+    for (const e of combined) {
+      if (!e || e.date !== date) continue;
+      if (e.id) {
+        if (seen.has(e.id)) continue;
+        seen.add(e.id);
+      }
+      out.push(e);
+    }
+    return out;
   }
 
   function calcTodayProgress() {
@@ -1127,21 +1748,60 @@
     // 14 天吃动日历
     renderCalendar14();
 
-    // 今日饮食联动 + 热量估算条 + 餐盘照
+    // 今日饮食联动 + 热量估算条（四态精确表达，按笔计数，缺值不当 0）+ 餐盘照
     const today = todayStr();
     const todayMeals = expensesOn(today).filter(e => e.cat === '餐饮');
     const calTarget = Math.max(1000, Number(fit.dailyCalorieTarget || 1750));
-    const totalKcal = todayMeals.reduce((sum, m) => sum + Number(m.kcal || 0), 0);
-    const hasKcal = todayMeals.some((m) => Number(m.kcal || 0) > 0);
-    document.getElementById('todayCalorieText').textContent = hasKcal
-      ? `约 ${totalKcal} / ${calTarget} kcal`
-      : `待 AI 估算 / ${calTarget} kcal`;
+    const totalCount = todayMeals.length;
+    const estimatedMeals = todayMeals.filter(m => getMealKcal(m) !== null);
+    const estimatedCount = estimatedMeals.length;
+    const missingCount = totalCount - estimatedCount;
+    const totalKcal = estimatedMeals.reduce((sum, m) => sum + getMealKcal(m), 0);
+
+    const calTargetEl = document.getElementById('todayCalorieTarget');
+    if (calTargetEl) calTargetEl.textContent = `参考目标 ${calTarget} kcal`;
+    const calTextEl = document.getElementById('todayCalorieText');
     const calBar = document.getElementById('todayCalorieBar');
-    calBar.style.width = `${Math.min(100, Math.round((totalKcal / calTarget) * 100))}%`;
-    calBar.className = `progress-fill ${totalKcal > calTarget ? 'fill-danger' : 'fill-positive'}`;
+    const calTrack = document.getElementById('todayCalorieTrack');
+
+    if (totalCount === 0) {
+      calTextEl.textContent = '今天还没有餐饮记录';
+      calBar.style.width = '0%';
+      calBar.className = 'progress-fill fill-muted';
+      if (calTrack) {
+        calTrack.dataset.state = 'empty';
+        calTrack.setAttribute('aria-label', '今天还没有餐饮记录');
+      }
+    } else if (estimatedCount === 0) {
+      calTextEl.textContent = `${totalCount} 笔待估算`;
+      calBar.style.width = '0%';
+      calBar.className = 'progress-fill fill-unestimated';
+      if (calTrack) {
+        calTrack.dataset.state = 'unestimated';
+        calTrack.setAttribute('aria-label', `今日 ${totalCount} 笔餐饮均待估算`);
+      }
+    } else if (estimatedCount < totalCount) {
+      calTextEl.textContent = `已估 ${estimatedCount}/${totalCount} 笔，约 ${totalKcal} kcal · 另 ${missingCount} 笔待估`;
+      calBar.style.width = `${Math.min(100, Math.round((totalKcal / calTarget) * 100))}%`;
+      calBar.className = `progress-fill fill-partial${totalKcal > calTarget ? ' fill-partial-over' : ''}`;
+      if (calTrack) {
+        calTrack.dataset.state = 'partial';
+        calTrack.setAttribute('aria-label', `部分已估算：${estimatedCount}/${totalCount} 笔，当前小计约 ${totalKcal} kcal，仍有 ${missingCount} 笔待估算`);
+      }
+    } else {
+      calTextEl.textContent = `已记录的 ${totalCount} 笔合计约 ${totalKcal} kcal`;
+      calBar.style.width = `${Math.min(100, Math.round((totalKcal / calTarget) * 100))}%`;
+      calBar.className = `progress-fill ${totalKcal > calTarget ? 'fill-danger' : 'fill-positive'}`;
+      if (calTrack) {
+        calTrack.dataset.state = 'complete';
+        calTrack.setAttribute('aria-label', `已记录的 ${totalCount} 笔合计约 ${totalKcal} kcal，参考目标 ${calTarget} kcal`);
+      }
+    }
 
     const mealsEl = document.getElementById('todayMealsList');
-    mealsEl.innerHTML = todayMeals.map((m) => `
+    mealsEl.innerHTML = todayMeals.map((m) => {
+      const mkcal = getMealKcal(m);
+      return `
       <div class="meal-row">
         <div class="meal-row-left">
           ${m.photoPath ? `<img class="exp-thumb" data-photo-path="${esc(m.photoPath)}" data-viewphoto="${esc(m.photoPath)}" data-viewcap="${esc(`${m.date} ${m.time || ''} · ${m.label} (¥${Number(m.amount).toFixed(2)})`)}" alt="餐盘照" />` : ''}
@@ -1149,10 +1809,11 @@
         </div>
         <div class="meal-row-right mono">
           <strong>¥${Number(m.amount).toFixed(2)}</strong>
-          ${m.kcal ? `<span class="meal-kcal">~${Number(m.kcal)} kcal</span>` : ''}
+          ${mkcal !== null ? `<span class="meal-kcal">~${mkcal} kcal</span>` : '<span class="meal-kcal muted">待估算</span>'}
         </div>
       </div>
-    `).join('') || '<div class="muted small empty-row">今日尚无餐饮记账，点右上角记一餐</div>';
+    `;
+    }).join('') || '<div class="muted small empty-row">今日尚无餐饮记账，点右上角记一餐</div>';
     hydratePrivatePhotos(mealsEl);
 
     const photos = (fit.mealPhotos || []).slice(-10).reverse();
@@ -1251,34 +1912,48 @@
   }
 
   function renderMeasurements() {
-    const list = (state.fitness?.measurements || []).slice().sort((a, b) => a.date.localeCompare(b.date));
-    const el = document.getElementById('measureSummary');
+    const list = (state.fitness?.measurements || [])
+      .filter(m => m && typeof m.date === 'string')
+      .slice()
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const summaryEl = document.getElementById('measureSummary');
     const remindPill = document.getElementById('measureRemindPill');
-    if (!list.length) {
+    const validRecords = list.filter(rec => MEASURE_FIELDS.some(f => isValidMeasureNum(rec[f.key])));
+    if (!validRecords.length) {
       remindPill?.classList.add('hidden');
-      el.innerHTML = '<div class="muted small">尚未录入身体围度，软皮尺到货后点右上角录入，之后每 7 天提醒更新一次。</div>';
+      summaryEl.innerHTML = '<div class="muted small">尚未录入身体围度，软皮尺到货后点右上角录入，之后每 7 天提醒更新一次。</div>';
       return;
     }
-    const latest = list[list.length - 1];
-    const prev = list.length >= 2 ? list[list.length - 2] : null;
-    const daysSince = Math.max(0, diffDays(todayStr(), latest.date));
+    const overallLatestDate = validRecords[validRecords.length - 1].date;
+    const daysSince = Math.max(0, diffDays(todayStr(), overallLatestDate));
     const leftDays = Math.max(0, 7 - daysSince);
     remindPill?.classList.toggle('hidden', daysSince < 7);
-    const fields = [
-      ['chest', '胸围', 'cm'], ['belly', '腹围', 'cm'], ['shoulder', '肩宽', 'cm'],
-      ['topLen', '衣长', 'cm'], ['waist', '裤腰', 'cm'], ['hip', '臀围', 'cm'],
-      ['thigh', '大腿', 'cm'], ['pantsLen', '裤长', 'cm'], ['foot', '脚长', 'mm']
-    ];
-    const pills = fields.filter(([k]) => latest[k]).map(([k, name, unit]) => {
-      let delta = '';
-      if (prev && prev[k] && !['foot', 'topLen', 'pantsLen'].includes(k)) {
-        const diff = Number(latest[k]) - Number(prev[k]);
-        if (Math.abs(diff) >= 0.1) delta = `<span class="${diff < 0 ? 'm-delta-good' : 'm-delta-bad'} mono">${diff > 0 ? '+' : ''}${diff.toFixed(1)}</span>`;
+
+    const pills = [];
+    for (const f of MEASURE_FIELDS) {
+      let latestHit = null;
+      let prevHit = null;
+      for (let i = list.length - 1; i >= 0; i--) {
+        const rec = list[i];
+        if (!isValidMeasureNum(rec[f.key])) continue;
+        if (!latestHit) latestHit = { value: Number(rec[f.key]), date: rec.date };
+        else { prevHit = { value: Number(rec[f.key]), date: rec.date }; break; }
       }
-      return `<span class="m-pill">${name} <strong class="mono">${latest[k]}</strong>${unit}${delta}</span>`;
-    }).join('');
+      if (!latestHit) continue;
+      let delta = '';
+      if (prevHit && f.delta) {
+        const diff = latestHit.value - prevHit.value;
+        if (Math.abs(diff) >= 0.1) {
+          delta = `<span class="${diff < 0 ? 'm-delta-good' : 'm-delta-bad'} mono">${diff > 0 ? '+' : ''}${diff.toFixed(1)}</span>`;
+        }
+      }
+      const dateTag = latestHit.date !== overallLatestDate
+        ? `<span class="m-date mono">${esc(latestHit.date.slice(5))}</span>`
+        : '';
+      pills.push(`<span class="m-pill">${f.label} <strong class="mono">${latestHit.value}</strong>${f.unit}${delta}${dateTag}</span>`);
+    }
     const cycleNote = leftDays === 0 ? ' · 已满 7 天，可更新本周围度' : ` · 距下次测量还有 ${leftDays} 天`;
-    el.innerHTML = `<div class="muted small mono">最近测量：${esc(latest.date)}（共 ${list.length} 期${cycleNote}）</div><div class="measure-tags">${pills}</div>`;
+    summaryEl.innerHTML = `<div class="muted small mono">最近测量：${esc(overallLatestDate)}（共 ${validRecords.length} 期${cycleNote}）</div><div class="measure-tags">${pills.join('')}</div>`;
   }
 
   function renderWeightChart(weights) {
@@ -2209,13 +2884,15 @@
     document.getElementById('btnOpenIncome').addEventListener('click', () => openSheet('incomeModal'));
     document.getElementById('formAddIncome').addEventListener('submit', (e) => {
       e.preventDefault();
-      const amt = parseFloat(document.getElementById('incAmount').value);
+      const rawAmt = parseFloat(document.getElementById('incAmount').value);
+      const amtCents = toCents(rawAmt);
       const label = document.getElementById('incLabel').value.trim();
-      const target = document.getElementById('incTarget').value;
-      if (!amt || amt <= 0 || !label) return;
-      state.finance.incomes.push({ id: `inc-${newId()}`, date: todayStr(), time: nowTimeStr(), amount: Number(amt.toFixed(2)), label, target });
-      if (target === 'pool') state.finance.savingsPool = Number((Number(state.finance.savingsPool || 0) + amt).toFixed(2));
-      else state.finance.weeklyBudget = Number((Number(state.finance.weeklyBudget || 0) + amt).toFixed(2));
+      const target = document.getElementById('incTarget').value === 'pool' ? 'pool' : 'budget';
+      if (!Number.isFinite(rawAmt) || amtCents <= 0 || !label) return;
+      const amt = fromCents(amtCents);
+      state.finance.incomes.push({ id: `inc-${newId()}`, date: todayStr(), time: nowTimeStr(), amount: amt, label, target });
+      if (target === 'pool') state.finance.savingsPool = addMoney(state.finance.savingsPool, amt);
+      else state.finance.weeklyBudget = addMoney(state.finance.weeklyBudget, amt);
       document.getElementById('incAmount').value = '';
       document.getElementById('incLabel').value = '';
       closeSheet('incomeModal');
@@ -2235,7 +2912,7 @@
     document.getElementById('formBudgetCfg').addEventListener('submit', (e) => {
       e.preventDefault();
       state.finance.dailyLimit = parseFloat(document.getElementById('cfgDailyLimit').value) || 33;
-      state.finance.weeklyBudget = parseFloat(document.getElementById('cfgWeekBudget').value) || 0;
+      state.finance.weeklyBudget = fromCents(toCents(parseFloat(document.getElementById('cfgWeekBudget').value) || 0));
       state.finance.weeklyIncome = parseFloat(document.getElementById('cfgWeekIncome').value) || 368;
       state.fitness.weeklyClimbTarget = parseInt(document.getElementById('cfgClimbTarget').value, 10) || 3;
       state.fitness.dailyCalorieTarget = parseInt(document.getElementById('cfgDailyKcal').value, 10) || 1750;
@@ -2247,47 +2924,55 @@
 
     document.getElementById('btnCalibrateBal').addEventListener('click', () => {
       const fin = state.finance;
-      const spent = (fin.expenses || []).reduce((s, e) => s + Number(e.amount || 0), 0);
-      const curRemain = Number((Number(fin.weeklyBudget || 0) - spent).toFixed(2));
+      const spentCents = (fin.expenses || []).reduce((s, e) => s + toCents(e.amount), 0);
+      const curRemainCents = toCents(fin.weeklyBudget) - spentCents;
+      const curRemain = fromCents(curRemainCents);
       const raw = prompt(`当前显示剩余 ¥${curRemain.toFixed(2)}。\n请输入你现在现实兜里（银行卡+微信+支付宝）实际总余额 (¥)：`, curRemain.toFixed(2));
       if (raw === null) return;
       const realBal = parseFloat(raw);
       if (Number.isNaN(realBal) || realBal < 0) { showToast('请输入有效金额'); return; }
-      const diff = Number((realBal - curRemain).toFixed(2));
-      if (Math.abs(diff) < 0.01) { showToast('余额已对齐，无需调整'); return; }
-      if (diff > 0) {
-        fin.incomes.push({ id: `inc-${newId()}`, date: todayStr(), time: nowTimeStr(), amount: diff, label: '余额校准（转回/余钱）', target: 'budget' });
-        fin.weeklyBudget = Number((Number(fin.weeklyBudget || 0) + diff).toFixed(2));
+      const diffCents = toCents(realBal) - curRemainCents;
+      if (Math.abs(diffCents) < 1) { showToast('余额已对齐，无需调整'); return; }
+      const diff = fromCents(diffCents);
+      if (diffCents > 0) {
+        fin.incomes.push({ id: `inc-${newId()}`, date: todayStr(), time: nowTimeStr(), amount: diff, label: '余额校准（转回/余钱）', target: 'budget', source: 'calibrate' });
+        fin.weeklyBudget = addMoney(fin.weeklyBudget, diff);
       } else {
-        fin.expenses.push({ id: `e-${newId()}`, date: todayStr(), time: nowTimeStr(), amount: Math.abs(diff), label: '余额校准（漏记差额）', cat: '代付/垫付' });
+        fin.expenses.push({ id: `e-${newId()}`, date: todayStr(), time: nowTimeStr(), amount: Math.abs(diff), label: '余额校准（漏记差额）', cat: '代付/垫付', source: 'calibrate' });
       }
       saveLocalState();
       renderWallet();
-      showToast(`余额已校准为 ¥${realBal.toFixed(2)}`);
+      showToast(`余额已校准为 ¥${fromCents(toCents(realBal)).toFixed(2)}`);
     });
 
     document.getElementById('btnNewWeek').addEventListener('click', () => {
       const fin = state.finance;
-      const spent = (fin.expenses || []).reduce((s, e) => s + Number(e.amount || 0), 0);
-      const remain = Number((Number(fin.weeklyBudget || 0) - spent).toFixed(2));
-      const activeSubMonthly = (fin.subscriptions || []).filter((s) => s.active).reduce((a, b) => a + Number(b.monthlyCny || 0), 0);
-      const weeklySubReserve = Number((activeSubMonthly / 4).toFixed(2));
-      const nextIncome = Number(fin.weeklyIncome || 368);
-      const nextBudget = Number((nextIncome - weeklySubReserve).toFixed(2));
+      const spentCents = (fin.expenses || []).reduce((s, e) => s + toCents(e.amount), 0);
+      const remainCents = toCents(fin.weeklyBudget) - spentCents;
+      const remain = fromCents(remainCents);
+      const activeSubMonthly = (fin.subscriptions || []).filter((s) => s.active).reduce((a, b) => a + toCents(b.monthlyCny), 0);
+      const weeklySubReserve = fromCents(Math.round(activeSubMonthly / 4));
+      const nextIncome = fromCents(toCents(fin.weeklyIncome || 368));
+      const nextBudget = subMoney(nextIncome, weeklySubReserve);
       if (!confirm(`开启新一周结算确认：\n1. 上周剩余 ¥${remain.toFixed(2)} ${remain > 0 ? '自动存入心愿基金池' : ''}\n2. 流水归档至本月，运动打卡重置\n3. 新一周按 ¥${nextIncome} - 订阅预留 ¥${weeklySubReserve} = ¥${nextBudget} 开启`)) return;
 
       (fin.expenses || []).forEach((e) => {
         const mk = monthKey(e.date);
         fin.monthlyArchive[mk] = fin.monthlyArchive[mk] || [];
-        fin.monthlyArchive[mk].push(e);
+        if (!e.id || !fin.monthlyArchive[mk].some(x => x.id === e.id)) {
+          fin.monthlyArchive[mk].push(e);
+        }
       });
-      if (remain > 0) fin.savingsPool = Number((Number(fin.savingsPool || 0) + remain).toFixed(2));
+      if (remainCents > 0) fin.savingsPool = addMoney(fin.savingsPool, remain);
       fin.expenses = [];
       fin.incomes = [];
       fin.weekStart = todayStr();
       fin.weeklyBudget = nextBudget;
       fin.note = `新一周（${todayStr()}起）已扣订阅预留 ¥${weeklySubReserve}，净预算 ¥${nextBudget}；上周结余已入心愿基金池。`;
-      state.fitness.pastWorkouts.push(...state.fitness.workouts);
+      const existingPastIds = new Set((state.fitness.pastWorkouts || []).map(w => w.id));
+      (state.fitness.workouts || []).forEach(w => {
+        if (!w.id || !existingPastIds.has(w.id)) state.fitness.pastWorkouts.push(w);
+      });
       state.fitness.workouts = [];
       state.fitness.weekStart = todayStr();
       saveLocalState();
@@ -2319,7 +3004,7 @@
         const w = state.finance.wishlist.find((x) => x.id === buyId);
         if (w && !w.done) {
           if (!confirm(`确认从心愿基金池扣除 ¥${w.price}，解锁「${w.name}」吗？`)) return;
-          state.finance.savingsPool = Math.max(0, Number((Number(state.finance.savingsPool || 0) - Number(w.price)).toFixed(2)));
+          state.finance.savingsPool = Math.max(0, subMoney(state.finance.savingsPool, w.price));
           w.done = true;
           saveLocalState();
           renderWallet();
@@ -2394,14 +3079,16 @@
         const idx = state.finance.incomes.findIndex((x) => x.id === incId);
         if (idx >= 0) {
           const rec = state.finance.incomes.splice(idx, 1)[0];
-          if (rec.target === 'pool') state.finance.savingsPool = Number((Number(state.finance.savingsPool || 0) - Number(rec.amount || 0)).toFixed(2));
-          else state.finance.weeklyBudget = Number((Number(state.finance.weeklyBudget || 0) - Number(rec.amount || 0)).toFixed(2));
+          const recWeek = state.finance.weekStart;
+          if (rec.target === 'pool') state.finance.savingsPool = subMoney(state.finance.savingsPool, rec.amount);
+          else state.finance.weeklyBudget = subMoney(state.finance.weeklyBudget, rec.amount);
           saveLocalState();
           renderWallet();
           showToast('已移除入账记录', () => {
+            if (state.finance.weekStart !== recWeek || state.finance.incomes.some(x => x.id === rec.id)) return;
             state.finance.incomes.splice(Math.min(idx, state.finance.incomes.length), 0, rec);
-            if (rec.target === 'pool') state.finance.savingsPool = Number((Number(state.finance.savingsPool || 0) + Number(rec.amount || 0)).toFixed(2));
-            else state.finance.weeklyBudget = Number((Number(state.finance.weeklyBudget || 0) + Number(rec.amount || 0)).toFixed(2));
+            if (rec.target === 'pool') state.finance.savingsPool = addMoney(state.finance.savingsPool, rec.amount);
+            else state.finance.weeklyBudget = addMoney(state.finance.weeklyBudget, rec.amount);
             saveLocalState();
             renderWallet();
             showToast('已恢复入账记录');
@@ -2544,29 +3231,117 @@
       }
     });
 
-    document.getElementById('btnOpenMeasureSheet').addEventListener('click', () => openSheet('sheetMeasure'));
+    const syncMeasureFieldUI = (fieldKey) => {
+      const f = MEASURE_FIELDS.find(x => x.key === fieldKey);
+      if (!f) return;
+      const input = document.getElementById(f.inputId);
+      const wrap = input?.closest('.measure-field');
+      const btn = wrap?.querySelector(`[data-mclear="${fieldKey}"]`);
+      const hadInitial = measureFormState.snapshot[fieldKey] !== '';
+      const isCleared = measureFormState.cleared.has(fieldKey);
+      if (btn) {
+        btn.classList.toggle('hidden', !hadInitial);
+        btn.classList.toggle('is-cleared', isCleared);
+        btn.textContent = isCleared ? '撤销清除' : '清除';
+      }
+      if (wrap) wrap.classList.toggle('is-cleared', isCleared);
+    };
+
+    const openMeasureSheet = () => {
+      const today = todayStr();
+      const existingToday = (state.fitness.measurements || []).find(m => m.date === today) || null;
+      measureFormState = { date: today, snapshot: {}, cleared: new Set() };
+      for (const f of MEASURE_FIELDS) {
+        const input = document.getElementById(f.inputId);
+        const valStr = existingToday && isValidMeasureNum(existingToday[f.key]) ? String(existingToday[f.key]) : '';
+        if (input) input.value = valStr;
+        measureFormState.snapshot[f.key] = valStr;
+        syncMeasureFieldUI(f.key);
+      }
+      openSheet('sheetMeasure');
+    };
+
+    document.getElementById('btnOpenMeasureSheet').addEventListener('click', openMeasureSheet);
+    document.getElementById('measureGrid')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-mclear]');
+      if (!btn) return;
+      const key = btn.dataset.mclear;
+      const f = MEASURE_FIELDS.find(x => x.key === key);
+      if (!f) return;
+      const input = document.getElementById(f.inputId);
+      if (measureFormState.cleared.has(key)) {
+        measureFormState.cleared.delete(key);
+        if (input && input.value.trim() === '') input.value = measureFormState.snapshot[key] || '';
+      } else {
+        measureFormState.cleared.add(key);
+        if (input) input.value = '';
+      }
+      syncMeasureFieldUI(key);
+    });
+    document.getElementById('measureGrid')?.addEventListener('input', (e) => {
+      const input = e.target;
+      const f = MEASURE_FIELDS.find(x => x.inputId === input?.id);
+      if (!f) return;
+      if (input.value.trim() !== '' && measureFormState.cleared.has(f.key)) {
+        measureFormState.cleared.delete(f.key);
+        syncMeasureFieldUI(f.key);
+      }
+    });
+
     document.getElementById('formAddMeasure').addEventListener('submit', (e) => {
       e.preventDefault();
-      const rec = {
-        date: todayStr(),
-        chest: parseFloat(document.getElementById('mChest').value) || null,
-        belly: parseFloat(document.getElementById('mBelly').value) || null,
-        shoulder: parseFloat(document.getElementById('mShoulder').value) || null,
-        topLen: parseFloat(document.getElementById('mTopLen').value) || null,
-        waist: parseFloat(document.getElementById('mWaist').value) || null,
-        hip: parseFloat(document.getElementById('mHip').value) || null,
-        thigh: parseFloat(document.getElementById('mThigh').value) || null,
-        pantsLen: parseFloat(document.getElementById('mPantsLen').value) || null,
-        foot: parseFloat(document.getElementById('mFoot').value) || null
-      };
-      if (Object.values(rec).filter((v) => typeof v === 'number').length === 0) { showToast('请至少填写一项数字'); return; }
-      const idx = state.fitness.measurements.findIndex((m) => m.date === rec.date);
-      if (idx >= 0) state.fitness.measurements[idx] = { ...state.fitness.measurements[idx], ...rec };
-      else state.fitness.measurements.push(rec);
+      const targetDate = measureFormState.date || todayStr();
+      const patch = {};
+      let hasChange = false;
+      for (const f of MEASURE_FIELDS) {
+        const input = document.getElementById(f.inputId);
+        const raw = (input?.value || '').trim();
+        if (measureFormState.cleared.has(f.key)) {
+          patch[f.key] = null;
+          hasChange = true;
+          continue;
+        }
+        if (raw === '') continue; // 留空不覆盖已有数据
+        if (raw === (measureFormState.snapshot[f.key] || '')) continue; // 未修改项不重复提交，避免覆盖并发远端更新
+        const num = parseFloat(raw);
+        if (!Number.isFinite(num) || num <= 0) {
+          showToast(`${f.label}请输入大于 0 的有效数字`);
+          return;
+        }
+        patch[f.key] = Number(num.toFixed(1));
+        hasChange = true;
+      }
+      if (!hasChange) {
+        showToast('未修改任何围度项（留空不会清空已录数据）');
+        return;
+      }
+
+      const prevMeasurements = structuredClone(state.fitness.measurements || []);
+      const idx = state.fitness.measurements.findIndex((m) => m.date === targetDate);
+      if (idx >= 0) {
+        state.fitness.measurements[idx] = { ...state.fitness.measurements[idx], ...patch };
+      } else {
+        const newRec = { date: targetDate };
+        for (const [k, v] of Object.entries(patch)) {
+          if (v !== null) newRec[k] = v;
+        }
+        if (Object.keys(newRec).length <= 1) {
+          showToast('请至少填写一项有效数字');
+          return;
+        }
+        state.fitness.measurements.push(newRec);
+      }
+
+      if (!saveLocalState()) {
+        state.fitness.measurements = prevMeasurements;
+        return;
+      }
       closeSheet('sheetMeasure');
-      saveLocalState();
       renderMeasurements();
-      showToast('身体围度已保存并同步');
+      const saveMsg = !cfg.token
+        ? '身体围度已保存在本地'
+        : (navigator.onLine === false ? '身体围度已保存在本地，待联网同步' : '身体围度已保存在本地，待同步');
+      showToast(saveMsg);
     });
 
     // 速记 Tab
@@ -2845,12 +3620,40 @@
       if (!cfg.token) { openSettings(); return; }
       syncWithGitHub();
     });
+    el('syncConflictList')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.sync-conflict-choice');
+      if (!btn || !pendingSyncConflict) return;
+      const ckey = btn.dataset.ckey;
+      const cval = btn.dataset.cval;
+      pendingSyncConflict.selected[ckey] = cval;
+      const card = btn.closest('.sync-conflict-item');
+      card?.querySelectorAll('.sync-conflict-choice').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b === btn));
+      });
+      const allChosen = (pendingSyncConflict.conflicts || []).every(item => Object.hasOwn(pendingSyncConflict.selected, item.key));
+      const applyBtn = el('btnApplySyncConflict');
+      if (applyBtn) applyBtn.disabled = !allChosen;
+    });
     el('syncConflictDialog').addEventListener('close', e => {
-      const choice = e.currentTarget.returnValue;
+      const action = e.currentTarget.returnValue;
       const conflict = pendingSyncConflict;
       pendingSyncConflict = null;
-      if (conflict && (choice === 'local' || choice === 'remote')) {
-        syncWithGitHub({ resolution: { ...conflict, choice } });
+      if (action === 'apply' && conflict && conflict.conflicts?.length) {
+        const allChosen = conflict.conflicts.every(item => Object.hasOwn(conflict.selected, item.key));
+        if (allChosen) {
+          syncWithGitHub({
+            resolution: {
+              sha: conflict.sha,
+              revision: conflict.revision,
+              choices: { ...conflict.selected }
+            }
+          });
+          return;
+        }
+      }
+      if (conflict) {
+        updateSyncUI('error', '同步有冲突');
+        showToast('已暂缓同步，本地改动已保留；点右上角可随时重开处理');
       }
     });
     document.getElementById('btnSettings').addEventListener('click', openSettings);

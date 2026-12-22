@@ -8,11 +8,11 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="佐哥 OS" />
   <title>佐哥 OS · 个人生活控制台</title>
-  <link rel="manifest" href="./manifest.webmanifest?v=7.0.3" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=7.0.3" />
-  <link rel="apple-touch-icon" href="./icons/icon-192.png?v=7.0.3" />
+  <link rel="manifest" href="./manifest.webmanifest?v=7.0.4" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=7.0.4" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png?v=7.0.4" />
   <script>if(/;\s*wv\)|Android/i.test(navigator.userAgent))document.documentElement.classList.add('native-webview');</script>
-  <link rel="stylesheet" href="./styles.css?v=7.0.3" />
+  <link rel="stylesheet" href="./styles.css?v=7.0.4" />
 </head>
 <body>
   <!-- 顶部 Liquid Glass 工具栏（Functional Layer） -->
@@ -24,7 +24,7 @@
       <div class="brand-meta">
         <div class="brand-title">
           <span id="greeting">佐哥 OS</span>
-          <button type="button" class="ver-tag mono" id="appVersion" title="点击检查并强制更新前端版本">V7.0.3</button>
+          <button type="button" class="ver-tag mono" id="appVersion" title="点击检查并强制更新前端版本">V7.0.4</button>
         </div>
         <div class="brand-sub mono" id="headerDate">加载中</div>
       </div>
@@ -302,10 +302,11 @@
         </div>
         <div class="cal-summary-box" id="calorieSummaryBox">
           <div class="cal-summary-head">
-            <span class="muted small">今日估算热量</span>
-            <strong class="mono" id="todayCalorieText">待 AI 估算 / 1750 kcal</strong>
+            <span class="muted small">今日饮食热量</span>
+            <span class="muted small mono" id="todayCalorieTarget">参考目标 1750 kcal</span>
           </div>
-          <div class="progress-bar" style="margin-bottom:0;"><div class="progress-fill fill-positive" id="todayCalorieBar"></div></div>
+          <div class="cal-summary-status mono" id="todayCalorieText">今天还没有餐饮记录</div>
+          <div class="progress-bar" id="todayCalorieTrack" style="margin-bottom:0;"><div class="progress-fill fill-positive" id="todayCalorieBar"></div></div>
         </div>
         <div class="grouped-list grouped-list-inset" id="todayMealsList"></div>
         <div class="photo-strip" id="mealPhotoStrip"></div>
@@ -430,12 +431,13 @@
   </nav>
 
   <dialog class="sync-conflict-dialog" id="syncConflictDialog" aria-labelledby="syncConflictTitle" aria-describedby="syncConflictHelp">
-    <h2 class="card-title" id="syncConflictTitle">选择要保留的改动</h2>
-    <p id="syncConflictHelp">两端修改了同一内容。请选择冲突的部分以哪一端为准，其余改动会继续合并。</p>
-    <form class="sync-conflict-actions" method="dialog">
+    <h2 class="card-title" id="syncConflictTitle">同步冲突核对</h2>
+    <p id="syncConflictHelp">两端对同一内容做了无法自动合并的改动。请逐项确认保留方式，其余无冲突改动会自动合并。</p>
+    <div class="sync-conflict-notice hidden" id="syncConflictNotice" role="alert"></div>
+    <div class="sync-conflict-list" id="syncConflictList"></div>
+    <form class="sync-conflict-actions" id="syncConflictForm" method="dialog">
       <button type="submit" class="btn-ghost" value="later" autofocus>稍后处理</button>
-      <button type="submit" class="btn-mini btn-mini-tinted" value="remote">用云端</button>
-      <button type="submit" class="btn-primary" value="local">用本机</button>
+      <button type="submit" class="btn-primary" id="btnApplySyncConflict" value="apply" disabled>应用所选并同步</button>
     </form>
   </dialog>
 
@@ -673,18 +675,19 @@
         <button type="button" class="icon-btn" data-close="sheetMeasure" aria-label="关闭"><svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
       <form id="formAddMeasure" class="settings-form">
-        <div class="measure-grid">
-          <label>净胸围 (cm)<input type="number" inputmode="decimal" step="0.5" id="mChest" placeholder="cm" /></label>
-          <label>净腹围 (cm)<input type="number" inputmode="decimal" step="0.5" id="mBelly" placeholder="肚脐一圈" /></label>
-          <label>肩宽 (cm)<input type="number" inputmode="decimal" step="0.5" id="mShoulder" placeholder="cm" /></label>
-          <label>理想衣长 (cm)<input type="number" inputmode="decimal" step="0.5" id="mTopLen" placeholder="65-69" /></label>
-          <label>裤腰围 (cm)<input type="number" inputmode="decimal" step="0.5" id="mWaist" placeholder="系裤带处" /></label>
-          <label>净臀围 (cm)<input type="number" inputmode="decimal" step="0.5" id="mHip" placeholder="最宽处" /></label>
-          <label>净大腿围 (cm)<input type="number" inputmode="decimal" step="0.5" id="mThigh" placeholder="最粗处" /></label>
-          <label>理想裤长 (cm)<input type="number" inputmode="decimal" step="0.5" id="mPantsLen" placeholder="94-99" /></label>
-          <label>净脚长 (mm)<input type="number" inputmode="numeric" step="1" id="mFoot" placeholder="255" /></label>
+        <div class="muted small" id="measureFormHint">仅提交本次修改项；留空不会覆盖今日已录数据，需清空请点该项“清除”。</div>
+        <div class="measure-grid" id="measureGrid">
+          <div class="measure-field"><div class="measure-field-head"><label for="mChest">净胸围 (cm)</label><button type="button" class="measure-clear-btn hidden" data-mclear="chest">清除</button></div><input type="number" inputmode="decimal" step="0.5" id="mChest" placeholder="cm" /></div>
+          <div class="measure-field"><div class="measure-field-head"><label for="mBelly">净腹围 (cm)</label><button type="button" class="measure-clear-btn hidden" data-mclear="belly">清除</button></div><input type="number" inputmode="decimal" step="0.5" id="mBelly" placeholder="肚脐一圈" /></div>
+          <div class="measure-field"><div class="measure-field-head"><label for="mShoulder">肩宽 (cm)</label><button type="button" class="measure-clear-btn hidden" data-mclear="shoulder">清除</button></div><input type="number" inputmode="decimal" step="0.5" id="mShoulder" placeholder="cm" /></div>
+          <div class="measure-field"><div class="measure-field-head"><label for="mTopLen">理想衣长 (cm)</label><button type="button" class="measure-clear-btn hidden" data-mclear="topLen">清除</button></div><input type="number" inputmode="decimal" step="0.5" id="mTopLen" placeholder="65-69" /></div>
+          <div class="measure-field"><div class="measure-field-head"><label for="mWaist">裤腰围 (cm)</label><button type="button" class="measure-clear-btn hidden" data-mclear="waist">清除</button></div><input type="number" inputmode="decimal" step="0.5" id="mWaist" placeholder="系裤带处" /></div>
+          <div class="measure-field"><div class="measure-field-head"><label for="mHip">净臀围 (cm)</label><button type="button" class="measure-clear-btn hidden" data-mclear="hip">清除</button></div><input type="number" inputmode="decimal" step="0.5" id="mHip" placeholder="最宽处" /></div>
+          <div class="measure-field"><div class="measure-field-head"><label for="mThigh">净大腿围 (cm)</label><button type="button" class="measure-clear-btn hidden" data-mclear="thigh">清除</button></div><input type="number" inputmode="decimal" step="0.5" id="mThigh" placeholder="最粗处" /></div>
+          <div class="measure-field"><div class="measure-field-head"><label for="mPantsLen">理想裤长 (cm)</label><button type="button" class="measure-clear-btn hidden" data-mclear="pantsLen">清除</button></div><input type="number" inputmode="decimal" step="0.5" id="mPantsLen" placeholder="94-99" /></div>
+          <div class="measure-field"><div class="measure-field-head"><label for="mFoot">净脚长 (mm)</label><button type="button" class="measure-clear-btn hidden" data-mclear="foot">清除</button></div><input type="number" inputmode="numeric" step="1" id="mFoot" placeholder="255" /></div>
         </div>
-        <button type="submit" class="btn-primary btn-full mt-8">保存并同步</button>
+        <button type="submit" class="btn-primary btn-full mt-8" id="btnSubmitMeasure">保存围度</button>
       </form>
     </div>
   </div>
@@ -830,6 +833,6 @@
     <button type="button" class="toast-undo-btn hidden" id="toastUndoBtn">撤销</button>
   </div>
 
-  <script src="./app.js?v=7.0.3"></script>
+  <script src="./app.js?v=7.0.4"></script>
 </body>
 </html>
