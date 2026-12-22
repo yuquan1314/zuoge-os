@@ -1,13 +1,13 @@
 const CACHE_PREFIX = 'zuoge-os-v';
-const CACHE_NAME = 'zuoge-os-v7.0.4';
+const CACHE_NAME = 'zuoge-os-v7.1.0';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=7.0.4',
-  './app.js?v=7.0.4',
-  './manifest.webmanifest?v=7.0.4',
-  './icons/icon-192.png?v=7.0.4',
-  './icons/icon-512.png?v=7.0.4'
+  './styles.css?v=7.1.0',
+  './app.js?v=7.1.0',
+  './manifest.webmanifest?v=7.1.0',
+  './icons/icon-192.png?v=7.1.0',
+  './icons/icon-512.png?v=7.1.0'
 ];
 
 self.addEventListener('install', (event) => {

@@ -8,11 +8,11 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="佐哥 OS" />
   <title>佐哥 OS · 个人生活控制台</title>
-  <link rel="manifest" href="./manifest.webmanifest?v=7.0.4" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=7.0.4" />
-  <link rel="apple-touch-icon" href="./icons/icon-192.png?v=7.0.4" />
+  <link rel="manifest" href="./manifest.webmanifest?v=7.1.0" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=7.1.0" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png?v=7.1.0" />
   <script>if(/;\s*wv\)|Android/i.test(navigator.userAgent))document.documentElement.classList.add('native-webview');</script>
-  <link rel="stylesheet" href="./styles.css?v=7.0.4" />
+  <link rel="stylesheet" href="./styles.css?v=7.1.0" />
 </head>
 <body>
   <!-- 顶部 Liquid Glass 工具栏（Functional Layer） -->
@@ -24,7 +24,7 @@
       <div class="brand-meta">
         <div class="brand-title">
           <span id="greeting">佐哥 OS</span>
-          <button type="button" class="ver-tag mono" id="appVersion" title="点击检查并强制更新前端版本">V7.0.4</button>
+          <button type="button" class="ver-tag mono" id="appVersion" title="点击检查并强制更新前端版本">V7.1.0</button>
         </div>
         <div class="brand-sub mono" id="headerDate">加载中</div>
       </div>
@@ -64,97 +64,118 @@
         <button type="button" class="btn-mini btn-mini-tinted" id="btnReport"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10m8 10V4m8 16v-7"/></svg>生活周报</button>
       </div>
 
-      <!-- 此刻时段 -->
+      <!-- 此刻时段（桌面端紧凑横条，全天作息仍可展开） -->
       <div class="card hero-card" id="nowCard">
-        <div class="hero-top">
-          <span class="slot-meta mono" id="nowBadge"><span class="live-dot"></span>此刻</span>
-          <span class="hero-clock mono" id="liveClock">--:--</span>
-        </div>
-        <div class="now-heading">
-          <div><h2 class="hero-title" id="nowTitle">加载今日时间轴</h2><span class="hero-loc" id="nowLocation"></span></div>
-          <button type="button" id="btnFocus" class="btn-mini btn-mini-prominent">开始专注</button>
-        </div>
-        <div class="slot-progress-wrap" id="slotProgressWrap">
-          <div class="slot-progress-meta mono">
-            <span id="slotRemainText">计算本时段剩余时间</span>
-            <span id="slotPctText">0%</span>
+        <div class="hero-main-row">
+          <div class="hero-left">
+            <div class="hero-top">
+              <span class="slot-meta mono" id="nowBadge"><span class="live-dot"></span>此刻</span>
+              <span class="hero-clock mono" id="liveClock">--:--</span>
+            </div>
+            <div class="now-heading">
+              <div><h2 class="hero-title" id="nowTitle">加载今日时间轴</h2><span class="hero-loc" id="nowLocation"></span></div>
+              <button type="button" id="btnFocus" class="btn-mini btn-mini-prominent">开始专注</button>
+            </div>
           </div>
-          <div class="slot-progress-track"><div class="slot-progress-fill" id="slotProgressBar"></div></div>
-        </div>
-        <div class="hero-rule" id="nowRule"></div>
-        <div class="hero-footer">
-          <span class="next-slot" id="nextSlotText">下一时段：--</span>
-          <button type="button" class="link-btn" id="btnToggleSchedule">全天作息</button>
+          <div class="hero-right-desktop">
+            <div class="slot-progress-wrap" id="slotProgressWrap">
+              <div class="slot-progress-meta mono">
+                <span id="slotRemainText">计算本时段剩余时间</span>
+                <span id="slotPctText">0%</span>
+              </div>
+              <div class="slot-progress-track"><div class="slot-progress-fill" id="slotProgressBar"></div></div>
+            </div>
+            <div class="hero-rule" id="nowRule"></div>
+            <div class="hero-footer">
+              <span class="next-slot" id="nextSlotText">下一时段：--</span>
+              <button type="button" class="link-btn" id="btnToggleSchedule">全天作息</button>
+            </div>
+          </div>
         </div>
         <div class="schedule-drawer hidden" id="scheduleDrawer"></div>
       </div>
 
-      <!-- 今日必做（iOS Inset Grouped List） -->
-      <div class="card card-list-wrap dashboard-tasks">
-        <div class="card-head card-head-pad">
-          <span class="card-title">今日任务 <span class="badge-count mono" id="taskProgress">0/0</span></span>
-          <div class="head-right">
-            <button type="button" class="link-btn muted-link" id="btnArchiveDoneTasks">归档</button>
-            <button type="button" class="btn-mini btn-mini-tinted" id="btnOpenTaskSheet">+ 添加</button>
+      <!-- 桌面双栏独立流（主栏 60% 任务安排 / 辅栏 40% 进度、快捷与习惯），手机单栏任务优先 -->
+      <div class="today-columns">
+        <div class="today-main">
+          <!-- 任务卡片：今天 / 明天 / 未来 7 天 -->
+          <div class="card card-list-wrap dashboard-tasks">
+            <div class="card-head card-head-pad task-card-head">
+              <div class="task-head-left">
+                <span class="card-title">任务 <span class="badge-count mono" id="taskProgress" title="今日任务完成度">0/0</span></span>
+                <div class="seg-tabs task-view-tabs" id="taskViewTabs" role="tablist" aria-label="按天查看任务">
+                  <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-tview="today">今天</button>
+                  <button type="button" class="seg-btn" role="tab" aria-selected="false" data-tview="tomorrow">明天</button>
+                  <button type="button" class="seg-btn" role="tab" aria-selected="false" data-tview="week7">未来 7 天</button>
+                </div>
+              </div>
+              <div class="head-right">
+                <button type="button" class="link-btn muted-link" id="btnArchiveDoneTasks">归档</button>
+                <button type="button" class="btn-mini btn-mini-tinted" id="btnOpenTaskSheet">+ 添加</button>
+              </div>
+            </div>
+            <div class="progress-bar progress-inset" id="taskBarWrap"><div class="progress-fill" id="taskBar"></div></div>
+            <div class="grouped-list" id="taskList"></div>
+            <div class="tomorrow-preview hidden" id="tomorrowPreview"></div>
           </div>
         </div>
-        <div class="progress-bar progress-inset"><div class="progress-fill" id="taskBar"></div></div>
-        <div class="grouped-list" id="taskList"></div>
-      </div>
 
-      <div class="day-actions">
-        <button type="button" id="quickExpense"><span>今日餐费余</span><strong id="quickBalance">—</strong><span>记一笔 ＋</span></button>
-        <button type="button" id="quickWorkout"><span>本周运动</span><strong id="quickCount">—</strong><span>打卡 ＋</span></button>
-        <button type="button" id="quickFocus"><span>今日专注</span><strong id="focusTotal">—</strong><span id="focusLink">开始专注 ›</span></button>
-      </div>
-
-      <!-- 完成度弧环与连续记录 -->
-      <div class="card score-card">
-        <div class="score-left">
-          <div class="score-ring-wrap">
-            <svg class="score-svg" viewBox="0 0 64 64" aria-hidden="true">
-              <circle class="score-track" cx="32" cy="32" r="26" />
-              <circle class="score-arc" id="scoreArc" cx="32" cy="32" r="26" />
-            </svg>
-            <span class="score-num mono" id="todayScore">0%</span>
+        <div class="today-side">
+          <div class="day-actions">
+            <button type="button" id="quickExpense"><span>今日餐费余</span><strong id="quickBalance">—</strong><span>记一笔 ＋</span></button>
+            <button type="button" id="quickWorkout"><span>本周运动</span><strong id="quickCount">—</strong><span>打卡 ＋</span></button>
+            <button type="button" id="quickFocus"><span>今日专注</span><strong id="focusTotal">—</strong><span id="focusLink">开始专注 ›</span></button>
           </div>
-          <div class="score-info">
-            <div class="rank-badge" id="rankBadge">稳步推进中</div>
-            <div class="muted small mono" id="scoreBreakdown">任务 0/0 · 红线 0/4</div>
+
+          <!-- 完成度弧环与连续记录 -->
+          <div class="card score-card">
+            <div class="score-left">
+              <div class="score-ring-wrap">
+                <svg class="score-svg" viewBox="0 0 64 64" aria-hidden="true">
+                  <circle class="score-track" cx="32" cy="32" r="26" />
+                  <circle class="score-arc" id="scoreArc" cx="32" cy="32" r="26" />
+                </svg>
+                <span class="score-num mono" id="todayScore">0%</span>
+              </div>
+              <div class="score-info">
+                <div class="rank-badge" id="rankBadge">稳步推进中</div>
+                <div class="muted small mono" id="scoreBreakdown">任务 0/0 · 红线 0/4</div>
+              </div>
+            </div>
+            <div class="score-right">
+              <div class="streak-num mono">连续 <span id="streakDays">0</span> 天</div>
+              <div class="muted small mono">最高 <span id="streakBest">0</span> 天</div>
+              <button type="button" class="btn-mini btn-mini-prominent mt-8" id="btnCheckinDay">今日结算</button>
+            </div>
+          </div>
+
+          <!-- 近期死线 -->
+          <div class="card dashboard-deadlines">
+            <div class="card-head">
+              <span class="card-title">近期截止</span>
+              <span class="muted small mono">按日期排序</span>
+            </div>
+            <div class="deadline-strip" id="deadlineList"></div>
+          </div>
+
+          <!-- 今日红线 -->
+          <div class="card dashboard-habits">
+            <div class="card-head">
+              <span class="card-title">今日习惯</span>
+              <span class="muted small mono" id="redlineCount">0 / 4</span>
+            </div>
+            <div class="redline-grid" id="redlineGrid"></div>
+          </div>
+
+          <!-- AI 留言 -->
+          <div class="card dashboard-ai">
+            <div class="card-head">
+              <span class="card-title">AI 留言</span>
+              <span class="muted small mono" id="aiMeta">--</span>
+            </div>
+            <p class="ai-text" id="aiText">同步后显示最新提醒</p>
           </div>
         </div>
-        <div class="score-right">
-          <div class="streak-num mono">连续 <span id="streakDays">0</span> 天</div>
-          <div class="muted small mono">最高 <span id="streakBest">0</span> 天</div>
-          <button type="button" class="btn-mini btn-mini-prominent mt-8" id="btnCheckinDay">今日结算</button>
-        </div>
-      </div>
-
-      <!-- AI 留言 -->
-      <div class="card dashboard-ai">
-        <div class="card-head">
-          <span class="card-title">AI 留言</span>
-          <span class="muted small mono" id="aiMeta">--</span>
-        </div>
-        <p class="ai-text" id="aiText">同步后显示最新提醒</p>
-      </div>
-
-      <!-- 近期死线 -->
-      <div class="card dashboard-deadlines">
-        <div class="card-head">
-          <span class="card-title">近期截止</span>
-          <span class="muted small mono">按日期排序</span>
-        </div>
-        <div class="deadline-strip" id="deadlineList"></div>
-      </div>
-
-      <!-- 今日红线 -->
-      <div class="card dashboard-habits">
-        <div class="card-head">
-          <span class="card-title">今日习惯</span>
-          <span class="muted small mono" id="redlineCount">0 / 4</span>
-        </div>
-        <div class="redline-grid" id="redlineGrid"></div>
       </div>
     </section>
 
@@ -833,6 +854,6 @@
     <button type="button" class="toast-undo-btn hidden" id="toastUndoBtn">撤销</button>
   </div>
 
-  <script src="./app.js?v=7.0.4"></script>
+  <script src="./app.js?v=7.1.0"></script>
 </body>
 </html>

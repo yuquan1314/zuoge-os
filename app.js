@@ -140,6 +140,7 @@
   let focusTicker = null;
 
   let currentTab = 'today';
+  let taskView = 'today'; // 'today' | 'tomorrow' | 'week7'
   let walletScope = 'week';
   let inboxFilter = 'active';
   let selectedWorkoutType = '健身房爬坡';
@@ -783,6 +784,7 @@
     const localArchivedExpenseIds = new Set(Object.values(local?.finance?.monthlyArchive || {}).flat().map(x => x?.id).filter(Boolean));
     const movedWorkoutEdits = new Map();
     const movedExpenseEdits = new Map();
+    let weekConflictChoice = null;
 
     function isArchivedMove(path, id, removedSide) {
       if (path === 'fitness.workouts') {
@@ -824,8 +826,14 @@
       if ((bFin.weekStart || '') !== (rFin.weekStart || '') || (bFin.weekStart || '') !== (lFin.weekStart || '')) {
         const key = 'finance:week';
         const picked = getChoice(key) || (legacyPreferRemote === null ? null : (legacyPreferRemote ? 'remote' : 'local'));
-        if (picked === 'remote') return structuredClone(rFin);
-        if (picked === 'local') return structuredClone(lFin);
+        if (picked === 'remote') {
+          weekConflictChoice = 'remote';
+          return structuredClone(rFin);
+        }
+        if (picked === 'local') {
+          weekConflictChoice = 'local';
+          return structuredClone(lFin);
+        }
         hasConflict = true;
         conflicts.push({
           key,
@@ -1109,6 +1117,29 @@
 
     const merged = mergeValue(base, remote, local, '', '');
 
+    // 若用户解决跨周冲突时拒绝了另一端的「开启新一周」，保持 fitness.weekStart 与未新增运动的归档状态同步回退，避免账目与运动跨周错位
+    if (weekConflictChoice && merged?.fitness) {
+      const keptSide = weekConflictChoice === 'remote' ? remote : local;
+      const rejectedSide = weekConflictChoice === 'remote' ? local : remote;
+      const keptWeek = keptSide?.finance?.weekStart || '';
+      const rejectedRolledFitness = (rejectedSide?.fitness?.weekStart || '') !== (base?.fitness?.weekStart || '') &&
+        (keptSide?.fitness?.weekStart || '') === (base?.fitness?.weekStart || '') &&
+        (keptWeek === (base?.finance?.weekStart || ''));
+      if (rejectedRolledFitness) {
+        merged.fitness.weekStart = keptSide.fitness.weekStart;
+        const baseWIds = new Set((base?.fitness?.workouts || []).map(w => w?.id).filter(Boolean));
+        const rejectedNewWorkouts = (rejectedSide?.fitness?.workouts || []).filter(w => w?.id && !baseWIds.has(w.id));
+        if (!rejectedNewWorkouts.length) {
+          const basePastIds = new Set((base?.fitness?.pastWorkouts || []).map(w => w?.id).filter(Boolean));
+          merged.fitness.pastWorkouts = (merged.fitness.pastWorkouts || []).filter(w => !baseWIds.has(w?.id) || basePastIds.has(w?.id));
+          const curWIds = new Set((merged.fitness.workouts || []).map(w => w?.id).filter(Boolean));
+          for (const bw of (keptSide?.fitness?.workouts || [])) {
+            if (bw?.id && !curWIds.has(bw.id)) merged.fitness.workouts.push(structuredClone(bw));
+          }
+        }
+      }
+    }
+
     // 处理归档搬移时的并发编辑，同时去重防止运动与账目重复
     if (merged?.fitness) {
       merged.fitness.pastWorkouts = merged.fitness.pastWorkouts || [];
@@ -1244,8 +1275,8 @@
     const headers = { Authorization: `Bearer ${cfg.token}`, Accept: 'application/vnd.github+json' };
     if (!silent || !remoteSha) updateSyncUI('syncing', '同步中…');
     try {
-      // 每次保存先拉取，再用该版本的 SHA 写入。若下载和上传之间发生更新，重新合并一次。
-      for (let attempt = 0; attempt < 2; attempt++) {
+      // 每次保存先拉取，再用该版本的 SHA 写入。若下载和上传之间发生更新，最多自动重试 2 次合并。
+      for (let attempt = 0; attempt < 3; attempt++) {
         const download = await fetch(`${contentsUrl}?ref=main`, {
           headers, cache: 'no-store', signal: controller.signal
         });
@@ -1315,7 +1346,7 @@
               })
             });
             if (syncController !== controller) return;
-            if (attempt === 0 && (upload.status === 409 || upload.status === 422)) continue;
+            if (attempt < 2 && (upload.status === 409 || upload.status === 422)) continue;
             if (!upload.ok) throw new Error(`HTTP ${upload.status}`);
             const saved = await upload.json();
             if (syncController !== controller) return;
@@ -1540,29 +1571,121 @@
     }).join('') || '<div class="muted small">暂无死线</div>';
   }
 
+  function formatTaskDayHeading(dateStr, lToday) {
+    const weeks = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+    const d = new Date(`${dateStr}T00:00:00`);
+    const wd = weeks[d.getDay()] || '';
+    const diff = diffDays(dateStr, lToday);
+    const prefix = diff === 0 ? '今天 · ' : diff === 1 ? '明天 · ' : diff === 2 ? '后天 · ' : '';
+    return `${prefix}${dateStr.slice(5)} ${wd}`.trim();
+  }
+
+  function renderTaskRowHtml(t, { lToday, lTomorrow, showFocus = false }) {
+    const isOverdue = Boolean(!t.done && t.date && t.date < lToday);
+    const isFuture = Boolean(t.date && t.date > lToday);
+    const isFocusing = Boolean(focus && focus.taskId === t.id);
+    const moveAction = !t.done && t.date !== lTomorrow
+      ? `<button type="button" class="btn-mini" data-move-tomorrow="${esc(t.id)}">移到明天</button>`
+      : (t.date === lTomorrow ? `<button type="button" class="btn-mini" data-move-today="${esc(t.id)}">移到今天</button>` : '');
+    return `
+      <div class="task-item ${t.done ? 'done' : ''}" data-id="${esc(t.id)}">
+        <div class="task-row-main">
+          <span class="task-check-wrap">
+            <input type="checkbox" class="task-checkbox" data-check="${esc(t.id)}" ${t.done ? 'checked' : ''} ${isFuture ? 'disabled title="到期当天（凌晨 04:00 切日）或移到今天后可勾选"' : ''} aria-label="${isFuture ? `未到期任务：${esc(t.title)}（移到今天后可勾选）` : `完成任务：${esc(t.title)}`}" />
+          </span>
+          <div class="task-body">
+            <span class="task-text">${esc(t.title)}</span>
+            ${isOverdue ? '<span class="task-overdue-pill">之前未完成</span>' : ''}
+            ${t.tag ? `<span class="task-tag">${esc(t.tag)}</span>` : ''}
+          </div>
+          <div class="task-row-actions">
+            ${showFocus && !t.done ? `<button type="button" class="btn-mini btn-mini-tinted task-focus-btn" data-tfocus="${esc(t.id)}">${isFocusing ? '计时中' : '专注'}</button>` : ''}
+            <button type="button" class="task-more-btn" data-tmore="${esc(t.id)}" aria-expanded="false">更多</button>
+          </div>
+        </div>
+        <div class="task-more-drawer hidden">
+          ${moveAction}
+          <button type="button" class="btn-mini" data-edit="${esc(t.id)}">编辑</button>
+          <button type="button" class="btn-mini btn-danger-soft" data-del="${esc(t.id)}">删除</button>
+        </div>
+      </div>
+    `;
+  }
+
   function renderTasks() {
-    const list = getTodayActiveTasks();
+    const lToday = logicalTodayStr();
+    const lTomorrow = offsetDate(lToday, 1);
+    const lWeekEnd = offsetDate(lToday, 7);
+    const todayList = getTodayActiveTasks();
     const upcoming = getUpcomingTasks();
-    const {doneTasks, totalTasks, pct} = calcTodayProgress();
+    const tomorrowList = upcoming.filter(t => t.date === lTomorrow);
+    const { doneTasks, totalTasks, pct } = calcTodayProgress();
+
+    // 切换视图不改变实际日期与今日完成度
     el('taskProgress').textContent = `${doneTasks}/${totalTasks}`;
     el('taskBar').style.width = `${pct}%`;
+    document.querySelectorAll('#taskViewTabs .seg-btn').forEach((btn) => {
+      const active = btn.dataset.tview === taskView;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
 
-    const rowsHtml = list.map((t) => `
-      <div class="task-item ${t.done ? 'done' : ''}" data-id="${esc(t.id)}">
-        <div class="check-box">${t.done ? ICO.check : ''}</div>
-        <div class="task-text">${esc(t.title)}</div>
-        ${t.tag ? `<span class="task-tag">${esc(t.tag)}</span>` : ''}
-        <button type="button" class="row-icon-btn" data-edit="${esc(t.id)}" title="编辑" aria-label="编辑">${ICO.edit}</button>
-        <button type="button" class="row-icon-btn" data-del="${esc(t.id)}" title="删除" aria-label="删除">${ICO.x}</button>
-      </div>
-    `).join('') || '<div class="muted small empty-row">今日任务已清空，点右上角添加</div>';
-    const upcomingHint = upcoming.length
-      ? `<details class="future-list"><summary>已安排 ${upcoming.length} 项 · 凌晨 04:00 切日</summary>${upcoming.sort((a,b) => a.date.localeCompare(b.date)).map(t => `
-        <div class="future-row"><span>${esc(t.date.slice(5))} · ${esc(t.title)}</span>
-          <button class="row-icon-btn" type="button" aria-label="编辑计划" data-edit="${esc(t.id)}">${ICO.edit}</button>
-          <button class="row-icon-btn" type="button" aria-label="删除计划" data-del="${esc(t.id)}">${ICO.x}</button></div>`).join('')}</details>`
-      : '';
-    document.getElementById('taskList').innerHTML = rowsHtml + upcomingHint;
+    const previewEl = el('tomorrowPreview');
+    const listEl = el('taskList');
+
+    if (taskView === 'today') {
+      const rowsHtml = todayList.map(t => renderTaskRowHtml(t, { lToday, lTomorrow, showFocus: true })).join('')
+        || '<div class="muted small empty-row">今日任务已清空，点右上角添加</div>';
+      listEl.innerHTML = rowsHtml;
+
+      if (previewEl) {
+        previewEl.classList.remove('hidden');
+        const itemsPreview = tomorrowList.slice(0, 3).map(t =>
+          `<div class="tomorrow-preview-item"><span class="muted mono">·</span><span>${esc(t.title)}</span>${t.tag ? `<span class="task-tag">${esc(t.tag)}</span>` : ''}</div>`
+        ).join('');
+        const extraNote = tomorrowList.length > 3 ? `<div class="muted small">还有 ${tomorrowList.length - 3} 项…</div>` : '';
+        previewEl.innerHTML = `
+          <div class="tomorrow-preview-head">
+            <span class="tomorrow-preview-title">明日预览（${esc(lTomorrow.slice(5))} · ${tomorrowList.length} 项）</span>
+            <div class="tomorrow-preview-actions">
+              <button type="button" class="link-btn muted-link" data-goto-tomorrow="1">查看明天</button>
+              <button type="button" class="btn-mini btn-mini-tinted" data-plan-tomorrow="1">安排明天</button>
+            </div>
+          </div>
+          <div class="tomorrow-preview-list">${itemsPreview || '<div class="muted small">明天还没有安排任务，今晚可提前排好</div>'}${extraNote}</div>
+        `;
+      }
+    } else if (taskView === 'tomorrow') {
+      previewEl?.classList.add('hidden');
+      const rowsHtml = tomorrowList.map(t => renderTaskRowHtml(t, { lToday, lTomorrow, showFocus: false })).join('')
+        || `<div class="muted small empty-row">明天（${esc(lTomorrow.slice(5))}）还没有安排任务，<button type="button" class="link-btn" data-plan-tomorrow="1">点此安排明天</button></div>`;
+      listEl.innerHTML = rowsHtml;
+    } else {
+      previewEl?.classList.add('hidden');
+      const dayBlocks = [];
+      for (let offset = 1; offset <= 7; offset++) {
+        const dayStr = offsetDate(lToday, offset);
+        const dayItems = upcoming.filter(t => t.date === dayStr);
+        const heading = formatTaskDayHeading(dayStr, lToday);
+        const rows = dayItems.map(t => renderTaskRowHtml(t, { lToday, lTomorrow, showFocus: false })).join('');
+        dayBlocks.push(`
+          <div class="day-group-head">
+            <span><strong>${esc(heading)}</strong> <span class="mono">(${dayItems.length})</span></span>
+            <button type="button" class="link-btn" data-add-date="${esc(dayStr)}">+ 添加</button>
+          </div>
+          ${rows || '<div class="day-group-empty">暂无安排</div>'}
+        `);
+      }
+      const farther = upcoming.filter(t => t.date > lWeekEnd).sort((a, b) => a.date.localeCompare(b.date));
+      const fartherHtml = farther.length
+        ? `<details class="future-list"><summary>更远计划（${farther.length} 项 · 7 天之后）</summary>${farther.map(t => `
+          <div class="future-row"><span>${esc(t.date.slice(5))} · ${esc(t.title)}</span>
+            <button class="row-icon-btn" type="button" aria-label="编辑计划" data-edit="${esc(t.id)}">${ICO.edit}</button>
+            <button class="row-icon-btn" type="button" aria-label="删除计划" data-del="${esc(t.id)}">${ICO.x}</button></div>`).join('')}</details>`
+        : '';
+      listEl.innerHTML = dayBlocks.join('') + fartherHtml;
+    }
+
     renderScoreCard();
   }
 
@@ -2248,7 +2371,7 @@
     });
   }
 
-  function openTaskEditor(task, note) {
+  function openTaskEditor(task, note, defaultDate = null) {
     editingTaskId = task?.id || null;
     taskEditBase = task ? { ...task } : null;
     sourceNoteId = note?.id || null;
@@ -2263,11 +2386,32 @@
       tags.add(option);
     }
     tags.value = task?.tag || '';
-    el('taskDate').value = task?.date || logicalTodayStr();
-    el('taskDate').min = task?.date && task.date < logicalTodayStr() ? task.date : logicalTodayStr();
+    const lToday = logicalTodayStr();
+    const initialDate = task?.date || defaultDate || lToday;
+    el('taskDate').value = initialDate;
+    el('taskDate').min = initialDate < lToday ? initialDate : lToday;
     markTaskDate();
     openSheet('sheetTask');
     if (!task && !note) el('inputNewTask').focus();
+  }
+
+  function openFocusForTask(taskId = null) {
+    if (focus) {
+      renderFocus();
+      openSheet('sheetFocus');
+      if (taskId && focus.taskId !== taskId) {
+        showToast('已有专注计时进行中，已打开原计时');
+      }
+      return;
+    }
+    const tasks = getTodayActiveTasks().filter(t => !t.done);
+    el('focusTask').replaceChildren(...tasks.map(t => new Option(t.title, t.id)), new Option('自由专注', ''));
+    if (taskId && tasks.some(t => t.id === taskId)) {
+      el('focusTask').value = taskId;
+    }
+    el('focusDone').checked = false;
+    renderFocus();
+    openSheet('sheetFocus');
   }
 
   // 只写开始、暂停、继续、结束四个状态，后台挂起时不依赖定时器累加。
@@ -2302,6 +2446,7 @@
       if (focus.since !== null) focusTicker = setInterval(tickFocus, 1000);
     } else localStorage.removeItem(localKey('timer'));
     renderFocus();
+    if (el('taskList')) renderTasks();
   }
 
   function tickFocus() {
@@ -2369,15 +2514,7 @@
     el('reportTabs').onclick = e => {
       if (e.target.matches('[data-week]')) renderReport(Number(e.target.dataset.week));
     };
-    el('btnFocus').onclick = el('quickFocus').onclick = () => {
-      if (!focus) {
-        const tasks = getTodayActiveTasks().filter(t => !t.done);
-        el('focusTask').replaceChildren(...tasks.map(t => new Option(t.title, t.id)), new Option('自由专注', ''));
-        el('focusDone').checked = false;
-      }
-      renderFocus();
-      openSheet('sheetFocus');
-    };
+    el('btnFocus').onclick = el('quickFocus').onclick = () => openFocusForTask(null);
     const markPreset = () => el('focusPresets').querySelectorAll('button').forEach(b => {
       b.setAttribute('aria-pressed', String(b.textContent === el('focusMinutes').value));
     });
@@ -2642,7 +2779,29 @@
       showToast(`结算完成，连续记录 ${state.streak.currentDays} 天`);
     });
 
-    el('btnOpenTaskSheet').onclick = () => openTaskEditor();
+    el('taskViewTabs')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-tview]');
+      if (!btn) return;
+      const nextView = btn.dataset.tview;
+      if (!['today', 'tomorrow', 'week7'].includes(nextView) || nextView === taskView) return;
+      taskView = nextView;
+      renderTasks();
+    });
+    el('tomorrowPreview')?.addEventListener('click', (e) => {
+      if (e.target.closest('[data-goto-tomorrow]')) {
+        taskView = 'tomorrow';
+        renderTasks();
+        return;
+      }
+      if (e.target.closest('[data-plan-tomorrow]')) {
+        openTaskEditor(null, null, offsetDate(logicalTodayStr(), 1));
+      }
+    });
+    el('btnOpenTaskSheet').onclick = () => {
+      const lToday = logicalTodayStr();
+      const defaultDate = taskView === 'tomorrow' ? offsetDate(lToday, 1) : lToday;
+      openTaskEditor(null, null, defaultDate);
+    };
     el('taskDates').onclick = e => {
       if (!e.target.matches('[data-offset]')) return;
       el('taskDate').value = offsetDate(logicalTodayStr(), Number(e.target.dataset.offset));
@@ -2675,7 +2834,89 @@
       showToast(date > logicalTodayStr() ? `已安排到 ${date.slice(5)}` : task ? '任务已更新' : '已加入今日任务');
     };
 
+    el('taskList').addEventListener('change', (e) => {
+      const box = e.target.closest('.task-checkbox[data-check]');
+      if (!box) return;
+      const t = state.tasks.find((x) => x.id === box.dataset.check);
+      if (t) {
+        if (t.date && t.date > logicalTodayStr()) {
+          box.checked = Boolean(t.done);
+          showToast('未到期任务请先「移到今天」再勾选完成');
+          return;
+        }
+        setTaskDone(t, Boolean(box.checked));
+        haptic(10);
+        saveLocalState();
+        renderTasks();
+      }
+    });
+
     el('taskList').addEventListener('click', (e) => {
+      const addDate = e.target.closest('[data-add-date]')?.dataset.addDate;
+      if (addDate) return openTaskEditor(null, null, addDate);
+      if (e.target.closest('[data-plan-tomorrow]')) {
+        return openTaskEditor(null, null, offsetDate(logicalTodayStr(), 1));
+      }
+      const focusId = e.target.closest('[data-tfocus]')?.dataset.tfocus;
+      if (focusId) return openFocusForTask(focusId);
+      const moreBtn = e.target.closest('[data-tmore]');
+      if (moreBtn) {
+        const row = moreBtn.closest('.task-item');
+        const drawer = row?.querySelector('.task-more-drawer');
+        if (drawer) {
+          const hidden = drawer.classList.toggle('hidden');
+          moreBtn.setAttribute('aria-expanded', String(!hidden));
+        }
+        return;
+      }
+      const moveTomorrowId = e.target.closest('[data-move-tomorrow]')?.dataset.moveTomorrow;
+      if (moveTomorrowId) {
+        const t = state.tasks.find((x) => x.id === moveTomorrowId);
+        if (t) {
+          const prevDate = t.date;
+          const prevDone = t.done;
+          const prevCompleted = t.completedDate;
+          t.date = offsetDate(logicalTodayStr(), 1);
+          setTaskDone(t, false);
+          saveLocalState();
+          renderTasks();
+          renderInbox();
+          showToast('已移到明天', () => {
+            const cur = state.tasks.find((x) => x.id === moveTomorrowId);
+            if (!cur) return;
+            cur.date = prevDate;
+            cur.done = prevDone;
+            if (prevCompleted) cur.completedDate = prevCompleted;
+            else delete cur.completedDate;
+            saveLocalState();
+            renderTasks();
+            renderInbox();
+            showToast('已撤回日期改动');
+          });
+        }
+        return;
+      }
+      const moveTodayId = e.target.closest('[data-move-today]')?.dataset.moveToday;
+      if (moveTodayId) {
+        const t = state.tasks.find((x) => x.id === moveTodayId);
+        if (t) {
+          const prevDate = t.date;
+          t.date = logicalTodayStr();
+          saveLocalState();
+          renderTasks();
+          renderInbox();
+          showToast('已移回今天', () => {
+            const cur = state.tasks.find((x) => x.id === moveTodayId);
+            if (!cur) return;
+            cur.date = prevDate;
+            saveLocalState();
+            renderTasks();
+            renderInbox();
+            showToast('已撤回日期改动');
+          });
+        }
+        return;
+      }
       const editId = e.target.closest('[data-edit]')?.dataset.edit;
       if (editId) return openTaskEditor(state.tasks.find(t => t.id === editId));
       const delId = e.target.closest('[data-del]')?.dataset.del;
@@ -2685,19 +2926,17 @@
           const removed = state.tasks.splice(idx, 1)[0];
           saveLocalState();
           renderTasks();
+          renderInbox();
           showToast('已删除任务', () => {
+            if (state.tasks.some(x => x.id === removed.id)) return;
             state.tasks.splice(Math.min(idx, state.tasks.length), 0, removed);
             saveLocalState();
             renderTasks();
+            renderInbox();
             showToast('已恢复任务');
           });
         }
-        return;
       }
-      const row = e.target.closest('.task-item');
-      if (!row) return;
-      const t = state.tasks.find((x) => x.id === row.dataset.id);
-      if (t) { setTaskDone(t, !t.done); haptic(10); saveLocalState(); renderTasks(); }
     });
 
     document.getElementById('btnArchiveDoneTasks').addEventListener('click', () => {
@@ -3912,9 +4151,14 @@
       });
     }
     let lastDate = todayStr();
+    let lastLogicalDate = logicalTodayStr();
     const refreshClock = () => {
-      if (rolloverDayIfNeeded(true) || lastDate !== todayStr()) {
-        lastDate = todayStr();
+      const rolled = rolloverDayIfNeeded(true);
+      const curDate = todayStr();
+      const curLogical = logicalTodayStr();
+      if (rolled || lastDate !== curDate || lastLogicalDate !== curLogical) {
+        lastDate = curDate;
+        lastLogicalDate = curLogical;
         renderAll();
       } else {
         renderHeader();
