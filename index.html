@@ -8,11 +8,11 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="佐哥 OS" />
   <title>佐哥 OS · 个人生活控制台</title>
-  <link rel="manifest" href="./manifest.webmanifest?v=7.1.0" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=7.1.0" />
-  <link rel="apple-touch-icon" href="./icons/icon-192.png?v=7.1.0" />
+  <link rel="manifest" href="./manifest.webmanifest?v=7.1.1" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=7.1.1" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png?v=7.1.1" />
   <script>if(/;\s*wv\)|Android/i.test(navigator.userAgent))document.documentElement.classList.add('native-webview');</script>
-  <link rel="stylesheet" href="./styles.css?v=7.1.0" />
+  <link rel="stylesheet" href="./styles.css?v=7.1.1" />
 </head>
 <body>
   <!-- 顶部 Liquid Glass 工具栏（Functional Layer） -->
@@ -24,7 +24,7 @@
       <div class="brand-meta">
         <div class="brand-title">
           <span id="greeting">佐哥 OS</span>
-          <button type="button" class="ver-tag mono" id="appVersion" title="点击检查并强制更新前端版本">V7.1.0</button>
+          <button type="button" class="ver-tag mono" id="appVersion" title="点击检查并强制更新前端版本">V7.1.1</button>
         </div>
         <div class="brand-sub mono" id="headerDate">加载中</div>
       </div>
@@ -837,6 +837,26 @@
           </label>
         </div>
         <div class="photo-strip" id="bodyPhotoStrip"></div>
+
+        <!-- 身材周对比联动：核心 6 项围度快捷录入（与减脂页围度档案共用数据） -->
+        <div class="private-measure-box mt-12">
+          <div class="card-head">
+            <span class="card-title" style="font-size:14px;">每周核心围度</span>
+            <button type="button" class="link-btn" id="btnPrivateOpenFullMeasure" style="font-size:12.5px;">全套围度</button>
+          </div>
+          <div class="measure-summary" id="privateMeasureSummary">拍对比照时顺手录 6 项核心围度，自动与上周对比</div>
+          <form id="formPrivateMeasure" class="settings-form mt-8">
+            <div class="measure-grid" id="privateMeasureGrid">
+              <div class="measure-field"><div class="measure-field-head"><label for="pmChest">胸围 (cm)</label><button type="button" class="measure-clear-btn hidden" data-pmclear="chest">清除</button></div><input type="number" inputmode="decimal" step="0.5" id="pmChest" placeholder="cm" /></div>
+              <div class="measure-field"><div class="measure-field-head"><label for="pmBodyWaist">自然腰围 (cm)</label><button type="button" class="measure-clear-btn hidden" data-pmclear="bodyWaistCm">清除</button></div><input type="number" inputmode="decimal" step="0.5" id="pmBodyWaist" placeholder="最细处" /></div>
+              <div class="measure-field"><div class="measure-field-head"><label for="pmBelly">腹围 (cm)</label><button type="button" class="measure-clear-btn hidden" data-pmclear="belly">清除</button></div><input type="number" inputmode="decimal" step="0.5" id="pmBelly" placeholder="肚脐一圈" /></div>
+              <div class="measure-field"><div class="measure-field-head"><label for="pmHip">臀围 (cm)</label><button type="button" class="measure-clear-btn hidden" data-pmclear="hip">清除</button></div><input type="number" inputmode="decimal" step="0.5" id="pmHip" placeholder="最宽处" /></div>
+              <div class="measure-field"><div class="measure-field-head"><label for="pmThigh">大腿围 (cm)</label><button type="button" class="measure-clear-btn hidden" data-pmclear="thigh">清除</button></div><input type="number" inputmode="decimal" step="0.5" id="pmThigh" placeholder="最粗处" /></div>
+              <div class="measure-field"><div class="measure-field-head"><label for="pmCalf">小腿围 (cm)</label><button type="button" class="measure-clear-btn hidden" data-pmclear="calfCm">清除</button></div><input type="number" inputmode="decimal" step="0.5" id="pmCalf" placeholder="最粗处" /></div>
+            </div>
+            <button type="submit" class="btn-mini btn-mini-tinted btn-full" style="min-height:38px;border-radius:var(--radius-md);" id="btnSubmitPrivateMeasure">保存本周围度（留空不覆盖）</button>
+          </form>
+        </div>
       </div>
     </div>
   </div>
@@ -854,6 +874,6 @@
     <button type="button" class="toast-undo-btn hidden" id="toastUndoBtn">撤销</button>
   </div>
 
-  <script src="./app.js?v=7.1.0"></script>
+  <script src="./app.js?v=7.1.1"></script>
 </body>
 </html>

@@ -1696,6 +1696,12 @@ select option { background: var(--bg-cell); color: var(--label); }
 .habit-btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .habit-action-btn { min-height: 40px; width: 100%; border-radius: var(--radius-md); font-size: 13.5px; }
 .body-angle-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.private-measure-box {
+  padding-top: 12px;
+  border-top: 0.5px solid var(--separator);
+}
+.private-measure-box .card-head { margin-bottom: 6px; }
+.private-measure-box .measure-grid input { background: var(--bg-cell); }
 
 /* 全屏图片灯箱 */
 .lightbox {

@@ -170,7 +170,23 @@
     { key: 'pantsLen', inputId: 'mPantsLen', label: '裤长', unit: 'cm', delta: false },
     { key: 'foot', inputId: 'mFoot', label: '脚长', unit: 'mm', delta: false }
   ];
+  const PRIVATE_MEASURE_FIELDS = [
+    { key: 'chest', inputId: 'pmChest', label: '胸围', unit: 'cm', delta: true },
+    { key: 'bodyWaistCm', inputId: 'pmBodyWaist', label: '自然腰围', unit: 'cm', delta: true },
+    { key: 'belly', inputId: 'pmBelly', label: '腹围', unit: 'cm', delta: true },
+    { key: 'hip', inputId: 'pmHip', label: '臀围', unit: 'cm', delta: true },
+    { key: 'thigh', inputId: 'pmThigh', label: '大腿', unit: 'cm', delta: true },
+    { key: 'calfCm', inputId: 'pmCalf', label: '小腿', unit: 'cm', delta: true }
+  ];
+  const SUMMARY_MEASURE_FIELDS = [
+    ...MEASURE_FIELDS.slice(0, 2),
+    { key: 'bodyWaistCm', label: '自然腰围', unit: 'cm', delta: true },
+    ...MEASURE_FIELDS.slice(2, 7),
+    { key: 'calfCm', label: '小腿', unit: 'cm', delta: true },
+    ...MEASURE_FIELDS.slice(7)
+  ];
   let measureFormState = { date: '', snapshot: {}, cleared: new Set() };
+  let privateMeasureFormState = { date: '', snapshot: {}, cleared: new Set() };
 
   function toCents(val) {
     const n = Number(val);
@@ -2041,7 +2057,7 @@
       .sort((a, b) => a.date.localeCompare(b.date));
     const summaryEl = document.getElementById('measureSummary');
     const remindPill = document.getElementById('measureRemindPill');
-    const validRecords = list.filter(rec => MEASURE_FIELDS.some(f => isValidMeasureNum(rec[f.key])));
+    const validRecords = list.filter(rec => SUMMARY_MEASURE_FIELDS.some(f => isValidMeasureNum(rec[f.key])));
     if (!validRecords.length) {
       remindPill?.classList.add('hidden');
       summaryEl.innerHTML = '<div class="muted small">尚未录入身体围度，软皮尺到货后点右上角录入，之后每 7 天提醒更新一次。</div>';
@@ -2053,7 +2069,7 @@
     remindPill?.classList.toggle('hidden', daysSince < 7);
 
     const pills = [];
-    for (const f of MEASURE_FIELDS) {
+    for (const f of SUMMARY_MEASURE_FIELDS) {
       let latestHit = null;
       let prevHit = null;
       for (let i = list.length - 1; i >= 0; i--) {
@@ -2348,7 +2364,78 @@
       </div>
     `).join('');
     hydratePrivatePhotos(bStrip);
+    renderPrivateMeasurements();
     renderPrivateRemindDot();
+  }
+
+  function syncPrivateMeasureFieldUI(fieldKey) {
+    const f = PRIVATE_MEASURE_FIELDS.find(x => x.key === fieldKey);
+    if (!f) return;
+    const input = document.getElementById(f.inputId);
+    const wrap = input?.closest('.measure-field');
+    const btn = wrap?.querySelector(`[data-pmclear="${fieldKey}"]`);
+    const hadInitial = (privateMeasureFormState.snapshot[fieldKey] || '') !== '';
+    const isCleared = privateMeasureFormState.cleared.has(fieldKey);
+    if (btn) {
+      btn.classList.toggle('hidden', !hadInitial);
+      btn.classList.toggle('is-cleared', isCleared);
+      btn.textContent = isCleared ? '撤销清除' : '清除';
+    }
+    if (wrap) wrap.classList.toggle('is-cleared', isCleared);
+  }
+
+  function loadPrivateMeasureInputs() {
+    const today = todayStr();
+    const existingToday = (state.fitness?.measurements || []).find(m => m.date === today) || null;
+    privateMeasureFormState = { date: today, snapshot: {}, cleared: new Set() };
+    for (const f of PRIVATE_MEASURE_FIELDS) {
+      const input = document.getElementById(f.inputId);
+      const valStr = existingToday && isValidMeasureNum(existingToday[f.key]) ? String(existingToday[f.key]) : '';
+      if (input) input.value = valStr;
+      privateMeasureFormState.snapshot[f.key] = valStr;
+      syncPrivateMeasureFieldUI(f.key);
+    }
+  }
+
+  function renderPrivateMeasurements(resetInputs = false) {
+    const summaryEl = document.getElementById('privateMeasureSummary');
+    if (summaryEl) {
+      const list = (state.fitness?.measurements || [])
+        .filter(m => m && typeof m.date === 'string')
+        .slice()
+        .sort((a, b) => a.date.localeCompare(b.date));
+      const validRecords = list.filter(rec => PRIVATE_MEASURE_FIELDS.some(f => isValidMeasureNum(rec[f.key])));
+      if (!validRecords.length) {
+        summaryEl.innerHTML = '<div class="muted small">拍每周正/侧面照时顺手录 6 项核心围度，自动计算与上次差值</div>';
+      } else {
+        const overallLatestDate = validRecords[validRecords.length - 1].date;
+        const pills = [];
+        for (const f of PRIVATE_MEASURE_FIELDS) {
+          let latestHit = null;
+          let prevHit = null;
+          for (let i = list.length - 1; i >= 0; i--) {
+            const rec = list[i];
+            if (!isValidMeasureNum(rec[f.key])) continue;
+            if (!latestHit) latestHit = { value: Number(rec[f.key]), date: rec.date };
+            else { prevHit = { value: Number(rec[f.key]), date: rec.date }; break; }
+          }
+          if (!latestHit) continue;
+          let delta = '';
+          if (prevHit && f.delta) {
+            const diff = latestHit.value - prevHit.value;
+            if (Math.abs(diff) >= 0.1) {
+              delta = `<span class="${diff < 0 ? 'm-delta-good' : 'm-delta-bad'} mono">${diff > 0 ? '+' : ''}${diff.toFixed(1)}</span>`;
+            }
+          }
+          const dateTag = latestHit.date !== overallLatestDate
+            ? `<span class="m-date mono">${esc(latestHit.date.slice(5))}</span>`
+            : '';
+          pills.push(`<span class="m-pill">${f.label} <strong class="mono">${latestHit.value}</strong>${f.unit}${delta}${dateTag}</span>`);
+        }
+        summaryEl.innerHTML = `<div class="muted small mono">上次围度：${esc(overallLatestDate)}（共 ${validRecords.length} 期，与减脂页同步）</div><div class="measure-tags">${pills.join('')}</div>`;
+      }
+    }
+    if (resetInputs) loadPrivateMeasureInputs();
   }
 
   // 只做日历日期加减；任务与专注沿用 04:00 切日，消费和运动按自然日。
@@ -3938,6 +4025,7 @@
     const openPrivateHabits = () => {
       closeSheet('settingsModal');
       renderPrivateHabits();
+      loadPrivateMeasureInputs();
       openSheet('sheetPrivateHabits');
     };
     let lastBadgeTap = 0;
@@ -4084,6 +4172,92 @@
       saveLocalState();
       renderPrivateHabits();
       showToast('已移除该张状态照');
+    });
+
+    document.getElementById('btnPrivateOpenFullMeasure')?.addEventListener('click', () => {
+      closeSheet('sheetPrivateHabits');
+      openMeasureSheet();
+    });
+
+    document.getElementById('privateMeasureGrid')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-pmclear]');
+      if (!btn) return;
+      const key = btn.dataset.pmclear;
+      const f = PRIVATE_MEASURE_FIELDS.find(x => x.key === key);
+      if (!f) return;
+      const input = document.getElementById(f.inputId);
+      if (privateMeasureFormState.cleared.has(key)) {
+        privateMeasureFormState.cleared.delete(key);
+        if (input && input.value.trim() === '') input.value = privateMeasureFormState.snapshot[key] || '';
+      } else {
+        privateMeasureFormState.cleared.add(key);
+        if (input) input.value = '';
+      }
+      syncPrivateMeasureFieldUI(key);
+    });
+
+    document.getElementById('privateMeasureGrid')?.addEventListener('input', (e) => {
+      const input = e.target;
+      const f = PRIVATE_MEASURE_FIELDS.find(x => x.inputId === input?.id);
+      if (!f) return;
+      if (input.value.trim() !== '' && privateMeasureFormState.cleared.has(f.key)) {
+        privateMeasureFormState.cleared.delete(f.key);
+        syncPrivateMeasureFieldUI(f.key);
+      }
+    });
+
+    document.getElementById('formPrivateMeasure')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const targetDate = privateMeasureFormState.date || todayStr();
+      const patch = {};
+      let hasChange = false;
+      for (const f of PRIVATE_MEASURE_FIELDS) {
+        const input = document.getElementById(f.inputId);
+        const raw = (input?.value || '').trim();
+        if (privateMeasureFormState.cleared.has(f.key)) {
+          patch[f.key] = null;
+          hasChange = true;
+          continue;
+        }
+        if (raw === '') continue;
+        if (raw === (privateMeasureFormState.snapshot[f.key] || '')) continue;
+        const num = parseFloat(raw);
+        if (!Number.isFinite(num) || num <= 0) {
+          showToast(`${f.label}请输入大于 0 的有效数字`);
+          return;
+        }
+        patch[f.key] = Number(num.toFixed(1));
+        hasChange = true;
+      }
+      if (!hasChange) {
+        showToast('未修改任何围度项（留空不会清空已录数据）');
+        return;
+      }
+      const prevMeasurements = structuredClone(state.fitness.measurements || []);
+      const idx = state.fitness.measurements.findIndex(m => m.date === targetDate);
+      if (idx >= 0) {
+        state.fitness.measurements[idx] = { ...state.fitness.measurements[idx], ...patch };
+      } else {
+        const newRec = { date: targetDate };
+        for (const [k, v] of Object.entries(patch)) {
+          if (v !== null) newRec[k] = v;
+        }
+        if (Object.keys(newRec).length <= 1) {
+          showToast('请至少填写一项有效数字');
+          return;
+        }
+        state.fitness.measurements.push(newRec);
+      }
+      if (!saveLocalState()) {
+        state.fitness.measurements = prevMeasurements;
+        return;
+      }
+      renderMeasurements();
+      renderPrivateMeasurements(true);
+      const saveMsg = !cfg.token
+        ? '本周围度已保存在本地'
+        : (navigator.onLine === false ? '本周围度已保存在本地，待联网同步' : '本周围度已保存在本地，待同步');
+      showToast(saveMsg);
     });
 
     document.getElementById('btnResetLocal').addEventListener('click', () => {
