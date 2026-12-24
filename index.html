@@ -8,11 +8,11 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="佐哥 OS" />
   <title>佐哥 OS · 个人生活控制台</title>
-  <link rel="manifest" href="./manifest.webmanifest?v=7.1.1" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=7.1.1" />
-  <link rel="apple-touch-icon" href="./icons/icon-192.png?v=7.1.1" />
+  <link rel="manifest" href="./manifest.webmanifest?v=7.2.0" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=7.2.0" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png?v=7.2.0" />
   <script>if(/;\s*wv\)|Android/i.test(navigator.userAgent))document.documentElement.classList.add('native-webview');</script>
-  <link rel="stylesheet" href="./styles.css?v=7.1.1" />
+  <link rel="stylesheet" href="./styles.css?v=7.2.0" />
 </head>
 <body>
   <!-- 顶部 Liquid Glass 工具栏（Functional Layer） -->
@@ -24,7 +24,7 @@
       <div class="brand-meta">
         <div class="brand-title">
           <span id="greeting">佐哥 OS</span>
-          <button type="button" class="ver-tag mono" id="appVersion" title="点击检查并强制更新前端版本">V7.1.1</button>
+          <button type="button" class="ver-tag mono" id="appVersion" title="点击检查并强制更新前端版本">V7.2.0</button>
         </div>
         <div class="brand-sub mono" id="headerDate">加载中</div>
       </div>
@@ -121,6 +121,18 @@
         </div>
 
         <div class="today-side">
+          <!-- 一键早起打卡与阶梯目标 -->
+          <div class="card wakeup-card" id="wakeupCard">
+            <div class="wakeup-left">
+              <div class="wakeup-head">
+                <span class="card-title" style="font-size:15px;">早起打卡</span>
+                <button type="button" class="link-btn muted-link mono" id="btnEditWakeTarget" title="调整早起目标时间">目标 08:00</button>
+              </div>
+              <div class="muted small mono" id="wakeupMeta">起床后点右侧打卡，记录近 7 天平均起床时间</div>
+            </div>
+            <button type="button" class="btn-mini btn-mini-tinted wakeup-btn mono" id="btnWakeupCheck">早起打卡</button>
+          </div>
+
           <div class="day-actions">
             <button type="button" id="quickExpense"><span>今日餐费余</span><strong id="quickBalance">—</strong><span>记一笔 ＋</span></button>
             <button type="button" id="quickWorkout"><span>本周运动</span><strong id="quickCount">—</strong><span>打卡 ＋</span></button>
@@ -292,6 +304,17 @@
           </div>
         </div>
         <div class="progress-bar mt-16"><div class="progress-fill fill-positive" id="weightBar"></div></div>
+        <div class="stage-goal-box" id="stageGoalBox">
+          <div class="stage-goal-head">
+            <span class="stage-goal-title" id="stageGoalTitle">阶段冲刺 · 未设置</span>
+            <div class="head-right">
+              <span class="muted small mono" id="stageGoalDays"></span>
+              <button type="button" class="link-btn" id="btnEditStageGoal" style="font-size:12.5px;">设目标</button>
+            </div>
+          </div>
+          <div class="stage-goal-meta mono" id="stageGoalMeta">可设置过年前或返校前的短期冲刺体重</div>
+          <div class="progress-bar" style="margin:6px 0 0;"><div class="progress-fill fill-accent" id="stageGoalBar"></div></div>
+        </div>
         <div class="chart-wrap" id="weightChartWrap"></div>
         <div id="weightMean" class="small muted"></div>
       </div>
@@ -647,6 +670,24 @@
     </div>
   </div>
 
+  <!-- 抽屉：设置减脂阶段冲刺目标 -->
+  <div class="sheet-backdrop hidden" id="sheetStageGoal">
+    <div class="sheet-box">
+      <div class="sheet-handle"></div>
+      <div class="card-head">
+        <span class="card-title">设置阶段冲刺目标</span>
+        <button type="button" class="icon-btn" data-close="sheetStageGoal" aria-label="关闭"><svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <form id="formStageGoal" class="settings-form">
+        <label>阶段名称<input type="text" id="sgLabel" placeholder="过年前冲刺 / 返校冲刺" maxlength="20" required /></label>
+        <label>阶段起始体重 (kg)<input type="number" inputmode="decimal" step="0.05" min="40" max="150" id="sgStartKg" required /></label>
+        <label>阶段目标体重 (kg)<input type="number" inputmode="decimal" step="0.1" min="40" max="150" id="sgTargetKg" required /></label>
+        <label>目标截止日期<input type="date" id="sgDeadline" required /></label>
+        <button type="submit" class="btn-primary btn-full mt-8">保存阶段目标</button>
+      </form>
+    </div>
+  </div>
+
   <!-- 抽屉：记录今日体重 -->
   <div class="sheet-backdrop hidden" id="sheetWeight">
     <div class="sheet-box">
@@ -874,6 +915,6 @@
     <button type="button" class="toast-undo-btn hidden" id="toastUndoBtn">撤销</button>
   </div>
 
-  <script src="./app.js?v=7.1.1"></script>
+  <script src="./app.js?v=7.2.0"></script>
 </body>
 </html>

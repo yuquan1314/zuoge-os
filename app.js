@@ -370,6 +370,8 @@
     const s = raw || structuredClone(DEMO_STATE);
     s.streak = s.streak || { currentDays: 0, bestDays: 0, lastCheckDate: '', history: [] };
     s.streak.history = s.streak.history || [];
+    s.wakeup = { targetTime: '08:00', logs: [], ...(s.wakeup || {}) };
+    s.wakeup.logs = s.wakeup.logs || [];
     s.focusSessions = s.focusSessions || [];
     s.tasks = (s.tasks || []).map((t) => ({ archived: false, ...t }));
     s.finance = s.finance || { weekStart: todayStr(), weeklyIncome: 368, weeklyBudget: 245, dailyLimit: 33, savingsPool: 0, wishlist: [], subscriptions: [], debts: [], incomes: [], expenses: [], monthlyArchive: {} };
@@ -662,6 +664,7 @@
     'fitness.weights': '体重记录',
     'fitness.measurements': '身体围度',
     'fitness.mealPhotos': '餐盘照片',
+    'wakeup.logs': '早起打卡',
     'streak.history': '每日结算',
     focusSessions: '专注记录',
     'personalHabits.rhythm.logs': '节律记录',
@@ -1053,7 +1056,7 @@
         return structuredClone(theirs.date > ours.date ? theirs : ours);
       }
       if (Array.isArray(theirs) && Array.isArray(ours) && (before === undefined || Array.isArray(before))) {
-        const key = dateLists.has(field) ? 'date' : 'id';
+        const key = (dateLists.has(field) || path === 'wakeup.logs') ? 'date' : 'id';
         const lists = [before || [], theirs, ours];
         if (lists.every(list => list.every(item => typeof item?.[key] === 'string') &&
             new Set(list.map(item => item[key])).size === list.length)) {
@@ -1882,6 +1885,7 @@
     document.getElementById('targetWeight').textContent = `${target.toFixed(1)} kg`;
     document.getElementById('remainWeight').textContent = `${remain.toFixed(2)} kg`;
     document.getElementById('weightBar').style.width = `${pct}%`;
+    renderStageGoal(cur, start);
     renderWeightChart(weights);
 
     // 14 天吃动日历
@@ -2648,10 +2652,92 @@
     };
   }
 
+  function renderWakeup() {
+    const wk = state.wakeup || { targetTime: '08:00', logs: [] };
+    const targetTime = /^\d{2}:\d{2}$/.test(wk.targetTime || '') ? wk.targetTime : '08:00';
+    const targetMin = toMinutes(targetTime);
+    const today = todayStr();
+    const logs = (wk.logs || []).filter(x => x && x.date && /^\d{2}:\d{2}$/.test(x.time || '')).slice().sort((a, b) => a.date.localeCompare(b.date));
+    const todayRec = logs.find(x => x.date === today);
+
+    const targetBtn = el('btnEditWakeTarget');
+    if (targetBtn) targetBtn.textContent = `目标 ${targetTime}`;
+    const btn = el('btnWakeupCheck');
+    const metaEl = el('wakeupMeta');
+
+    if (btn) {
+      btn.textContent = todayRec ? `已起 ${todayRec.time}` : '早起打卡';
+      btn.classList.toggle('checked', Boolean(todayRec));
+    }
+
+    const recent7 = logs.filter(x => x.date <= today && diffDays(today, x.date) < 7);
+    let avgText = '';
+    if (recent7.length) {
+      const avgMin = Math.round(recent7.reduce((s, x) => s + toMinutes(x.time), 0) / recent7.length);
+      const hh = String(Math.floor(avgMin / 60)).padStart(2, '0');
+      const mm = String(avgMin % 60).padStart(2, '0');
+      const okCnt = recent7.filter(x => toMinutes(x.time) <= targetMin).length;
+      avgText = `近 7 天均起 ${hh}:${mm}（达标 ${okCnt}/${recent7.length}）`;
+    }
+    if (metaEl) {
+      if (todayRec) {
+        const diff = toMinutes(todayRec.time) - targetMin;
+        const status = diff <= 0 ? (diff === 0 ? '准点达标' : `提前 ${Math.abs(diff)} 分达标`) : `晚了 ${diff} 分`;
+        metaEl.textContent = avgText ? `${status} · ${avgText}` : `${status} · 点右侧可微调时间`;
+      } else {
+        metaEl.textContent = avgText ? `今日未打卡 · ${avgText}` : '起床后点右侧一键记录，稳住一周往前调半小时';
+      }
+    }
+  }
+
+  function renderStageGoal(curKg, fallbackStartKg) {
+    const titleEl = el('stageGoalTitle');
+    const daysEl = el('stageGoalDays');
+    const metaEl = el('stageGoalMeta');
+    const barEl = el('stageGoalBar');
+    if (!titleEl || !metaEl || !barEl) return;
+
+    const sg = state.fitness?.stageGoal;
+    if (!sg || !Number.isFinite(Number(sg.targetKg)) || Number(sg.targetKg) <= 0) {
+      titleEl.textContent = '阶段冲刺目标 · 未设置';
+      if (daysEl) daysEl.textContent = '';
+      metaEl.textContent = '点右侧设定过年前或返校前的短期冲刺体重';
+      barEl.style.width = '0%';
+      return;
+    }
+
+    const targetKg = Number(sg.targetKg);
+    const startKg = Number.isFinite(Number(sg.startKg)) && Number(sg.startKg) > targetKg
+      ? Number(sg.startKg)
+      : Math.max(curKg, fallbackStartKg, targetKg + 1);
+    const remainKg = Math.max(0, curKg - targetKg);
+    const span = Math.max(0.1, startKg - targetKg);
+    const pct = Math.max(0, Math.min(100, Math.round(((startKg - curKg) / span) * 100)));
+    const label = sg.label || '阶段冲刺';
+
+    titleEl.textContent = `${label} · ${targetKg.toFixed(1)} kg`;
+    let dayNote = '';
+    if (sg.deadline) {
+      const left = diffDays(sg.deadline, todayStr());
+      if (daysEl) daysEl.textContent = left > 0 ? `剩 ${left} 天` : left === 0 ? '今天截止' : '已到目标日';
+      if (left > 0 && remainKg > 0) {
+        const weeklyNeed = (remainKg / (left / 7)).toFixed(2);
+        dayNote = ` · 约需 ${weeklyNeed} kg/周`;
+      }
+    } else if (daysEl) {
+      daysEl.textContent = '';
+    }
+    metaEl.textContent = remainKg <= 0
+      ? `阶段目标已达成（当前 ${curKg.toFixed(2)} kg）· 点右侧切换下一阶段`
+      : `距目标还差 ${remainKg.toFixed(2)} kg（已完成 ${pct}%${dayNote}）`;
+    barEl.style.width = `${pct}%`;
+  }
+
   function renderAll() {
     renderHeader();
     renderFocus();
     renderNowCard();
+    renderWakeup();
     renderScoreCard();
     renderAiMessage();
     renderDeadlines();
@@ -2844,7 +2930,46 @@
     });
     lightbox.addEventListener('click', () => lightbox.classList.add('hidden'));
 
-    // 今日：作息展开、今日结算、任务、红线
+    // 今日：早起打卡、作息展开、今日结算、任务、红线
+    el('btnWakeupCheck')?.addEventListener('click', () => {
+      const today = todayStr();
+      state.wakeup = state.wakeup || { targetTime: '08:00', logs: [] };
+      state.wakeup.logs = state.wakeup.logs || [];
+      const existing = state.wakeup.logs.find(x => x.date === today);
+      if (existing) {
+        const next = prompt('修改今日起床时间（24 小时制 HH:MM）：', existing.time);
+        if (next === null) return;
+        const clean = next.trim();
+        if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(clean)) { showToast('请输入有效时间，如 07:45'); return; }
+        existing.time = clean;
+        saveLocalState();
+        renderWakeup();
+        showToast(`今日起床时间已更新为 ${clean}`);
+        return;
+      }
+      const t = nowTimeStr();
+      state.wakeup.logs.push({ date: today, time: t });
+      haptic(12);
+      saveLocalState();
+      renderWakeup();
+      const targetMin = toMinutes(state.wakeup.targetTime || '08:00');
+      const diff = toMinutes(t) - targetMin;
+      showToast(diff <= 0 ? `早起达标 ${t}，上午黄金块开启` : `已记录起床 ${t}，明天再往前挪一点`);
+    });
+
+    el('btnEditWakeTarget')?.addEventListener('click', () => {
+      state.wakeup = state.wakeup || { targetTime: '08:00', logs: [] };
+      const cur = state.wakeup.targetTime || '08:00';
+      const next = prompt('设置当前阶段早起目标（建议每稳住一周前移 30 分钟，格式 HH:MM）：', cur);
+      if (next === null) return;
+      const clean = next.trim();
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(clean)) { showToast('请输入有效时间，如 08:00 或 07:30'); return; }
+      state.wakeup.targetTime = clean;
+      saveLocalState();
+      renderWakeup();
+      showToast(`早起目标已设为 ${clean}`);
+    });
+
     document.getElementById('btnToggleSchedule').addEventListener('click', (e) => {
       const hidden = document.getElementById('scheduleDrawer').classList.toggle('hidden');
       e.target.textContent = hidden ? '全天作息' : '收起作息';
@@ -3450,7 +3575,34 @@
       }
     });
 
-    // 减脂：体重抽屉、餐盘拍照上传、运动打卡抽屉、围度抽屉
+    // 减脂：阶段冲刺目标、体重抽屉、餐盘拍照上传、运动打卡抽屉、围度抽屉
+    el('btnEditStageGoal')?.addEventListener('click', () => {
+      const weights = (state.fitness?.weights || []).slice().sort((a, b) => a.date.localeCompare(b.date));
+      const cur = weights.length ? Number(weights[weights.length - 1].kg) : Number(state.user?.startWeightKg || 80);
+      const sg = state.fitness?.stageGoal || {};
+      el('sgLabel').value = sg.label || '过年前冲刺';
+      el('sgStartKg').value = sg.startKg || cur.toFixed(2);
+      el('sgTargetKg').value = sg.targetKg || 75.0;
+      el('sgDeadline').value = sg.deadline || '2027-02-05';
+      openSheet('sheetStageGoal');
+    });
+    el('formStageGoal')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const label = el('sgLabel').value.trim() || '阶段冲刺';
+      const startKg = Number(parseFloat(el('sgStartKg').value).toFixed(2));
+      const targetKg = Number(parseFloat(el('sgTargetKg').value).toFixed(1));
+      const deadline = el('sgDeadline').value;
+      if (!Number.isFinite(startKg) || !Number.isFinite(targetKg) || targetKg >= startKg) {
+        showToast('阶段目标体重应小于起始体重');
+        return;
+      }
+      state.fitness.stageGoal = { label, startKg, targetKg, deadline };
+      closeSheet('sheetStageGoal');
+      saveLocalState();
+      renderFitness();
+      showToast(`阶段冲刺目标已更新：${label} ${targetKg.toFixed(1)} kg`);
+    });
+
     document.getElementById('btnOpenWeightSheet').addEventListener('click', () => openSheet('sheetWeight'));
     document.getElementById('formAddWeight').addEventListener('submit', (e) => {
       e.preventDefault();

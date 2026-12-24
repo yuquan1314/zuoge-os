@@ -896,6 +896,35 @@ input.task-checkbox:checked::after {
   font-size: 12.5px;
   color: var(--label-3);
 }
+.wakeup-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+}
+.wakeup-left { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.wakeup-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wakeup-head .link-btn { padding: 0 2px; font-size: 12px; }
+.wakeup-btn { min-height: 36px; padding: 0 12px; flex-shrink: 0; }
+.wakeup-btn.checked { background: rgba(48, 209, 88, 0.16); color: var(--green); }
+
+.stage-goal-box {
+  margin-top: 12px;
+  padding: 11px 13px;
+  border-radius: var(--radius-md);
+  background: var(--bg-grouped);
+}
+.stage-goal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.stage-goal-title { font-size: 13.5px; font-weight: 600; color: var(--label); }
+.stage-goal-meta { font-size: 12px; color: var(--label-2); margin-top: 3px; }
+.progress-fill.fill-accent { background: var(--accent); }
+
 .today-columns {
   display: flex;
   flex-direction: column;
@@ -2033,7 +2062,36 @@ body:has(#toast:not(.hidden)) #noticeToast { top: calc(117px + var(--safe-top));
   .hero-right-desktop .hero-footer { margin-top: 0; }
 
   /* 今日页双列独立流：主栏 ~60%（任务），辅栏 ~40%（各自向下排，不互相撑空） */
-  .today-columns {
+  .wakeup-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+}
+.wakeup-left { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.wakeup-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wakeup-head .link-btn { padding: 0 2px; font-size: 12px; }
+.wakeup-btn { min-height: 36px; padding: 0 12px; flex-shrink: 0; }
+.wakeup-btn.checked { background: rgba(48, 209, 88, 0.16); color: var(--green); }
+
+.stage-goal-box {
+  margin-top: 12px;
+  padding: 11px 13px;
+  border-radius: var(--radius-md);
+  background: var(--bg-grouped);
+}
+.stage-goal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.stage-goal-title { font-size: 13.5px; font-weight: 600; color: var(--label); }
+.stage-goal-meta { font-size: 12px; color: var(--label-2); margin-top: 3px; }
+.progress-fill.fill-accent { background: var(--accent); }
+
+.today-columns {
     display: grid;
     grid-template-columns: minmax(0, 1.48fr) minmax(0, 1fr);
     gap: 16px;
@@ -2043,6 +2101,7 @@ body:has(#toast:not(.hidden)) #noticeToast { top: calc(117px + var(--safe-top));
   .today-side {
     gap: 14px;
   }
+  .today-side .wakeup-card { order: 0; }
   .today-side .score-card { order: 1; }
   .today-side .dashboard-deadlines { order: 2; }
   .today-side .day-actions { order: 3; }
