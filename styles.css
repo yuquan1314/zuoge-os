@@ -1835,6 +1835,10 @@ body[data-page="inbox"] { --accent: #9974eb; --accent-fill: #7041cf; --accent-te
 #formAddExpense { gap: 10px; }
 #expAmount { font-size: 26px; font-weight: 600; height: 52px; }
 .settings-form .exp-photo-btn { flex-direction: row; align-items: center; }
+.settings-form .exp-amount-field { display: flex; flex-direction: column; gap: 6px; }
+.settings-form .exp-amount-field label { font-size: 13px; }
+.settings-form .exp-amount-field .btn-mini { min-height: 26px; padding: 2px 10px; font-size: 12px; border-radius: 999px; }
+.settings-form .exp-amount-field .btn-mini[aria-pressed="true"] { background: var(--accent); color: #fff; }
 .settings-form .exp-category { flex-direction: row; align-items: center; gap: 18px; }
 .exp-category select { min-width: 0; flex: 1; }
 #btnSubmitExpense { position: sticky; bottom: 0; margin-top: 0; }

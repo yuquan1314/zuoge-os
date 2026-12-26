@@ -1823,15 +1823,19 @@
       const catText = Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ¥${v.toFixed(2)}`).join(' · ') || '暂无';
       monthSummaryEl.innerHTML = `<strong class="mono">${curMonth} 累计支出 ¥${mTotal.toFixed(2)}</strong>（${allMonthExp.length} 笔）<br/>分类：${esc(catText)}`;
       monthSummaryEl.classList.remove('hidden');
-      document.getElementById('expenseList').innerHTML = allMonthExp.slice().reverse().slice(0, allEntries ? count : 3).map((e) => `
+      document.getElementById('expenseList').innerHTML = allMonthExp.slice().reverse().slice(0, allEntries ? count : 3).map((e) => {
+        const isZeroMeal = Number(e.amount) === 0 && (e.cat || '餐饮') === '餐饮';
+        const amtLabel = isZeroMeal ? '自备 ¥0' : `¥${Number(e.amount).toFixed(2)}`;
+        return `
         <div class="exp-item">
           <div class="exp-left">
-            ${e.photoPath ? `<img class="exp-thumb" data-photo-path="${esc(e.photoPath)}" data-viewphoto="${esc(e.photoPath)}" data-viewcap="${esc(`${e.date} ${e.time || ''} · ${e.label} (¥${Number(e.amount).toFixed(2)})`)}" alt="照片" />` : ''}
+            ${e.photoPath ? `<img class="exp-thumb" data-photo-path="${esc(e.photoPath)}" data-viewphoto="${esc(e.photoPath)}" data-viewcap="${esc(`${e.date} ${e.time || ''} · ${e.label} (${amtLabel})`)}" alt="照片" />` : ''}
             <div class="exp-info"><strong>${esc(e.label)}</strong><div class="muted small mono">${esc(e.date)} ${esc(e.time || '')} · ${esc(e.cat || '餐饮')}</div></div>
           </div>
-          <span class="exp-amt mono">-¥${Number(e.amount).toFixed(2)}</span>
+          <span class="exp-amt mono${isZeroMeal ? ' muted' : ''}">${isZeroMeal ? '自备 ¥0' : `-¥${Number(e.amount).toFixed(2)}`}</span>
         </div>
-      `).join('') || '<div class="muted small empty-row">本月暂无支出</div>';
+      `;
+      }).join('') || '<div class="muted small empty-row">本月暂无支出</div>';
       hydratePrivatePhotos(document.getElementById('expenseList'));
     } else {
       monthSummaryEl.classList.add('hidden');
@@ -1852,14 +1856,16 @@
             </div>
           `;
         }
+        const isZeroMeal = Number(row.amount) === 0 && (row.cat || '餐饮') === '餐饮';
+        const amtLabel = isZeroMeal ? '自备 ¥0' : `¥${Number(row.amount).toFixed(2)}`;
         return `
           <div class="exp-item">
             <div class="exp-left">
-              ${row.photoPath ? `<img class="exp-thumb" data-photo-path="${esc(row.photoPath)}" data-viewphoto="${esc(row.photoPath)}" data-viewcap="${esc(`${row.date} ${row.time || ''} · ${row.label} (¥${Number(row.amount).toFixed(2)})`)}" alt="照片" />` : ''}
+              ${row.photoPath ? `<img class="exp-thumb" data-photo-path="${esc(row.photoPath)}" data-viewphoto="${esc(row.photoPath)}" data-viewcap="${esc(`${row.date} ${row.time || ''} · ${row.label} (${amtLabel})`)}" alt="照片" />` : ''}
               <div class="exp-info"><strong>${esc(row.label)}</strong><div class="muted small mono">${esc(row.date)} ${esc(row.time || '')} · ${esc(row.cat || '餐饮')}</div></div>
             </div>
             <div class="exp-right">
-              <span class="exp-amt mono">-¥${Number(row.amount).toFixed(2)}</span>
+              <span class="exp-amt mono${isZeroMeal ? ' muted' : ''}">${isZeroMeal ? '自备 ¥0' : `-¥${Number(row.amount).toFixed(2)}`}</span>
               <button type="button" class="row-icon-btn" data-expedit="${esc(row.id)}" title="修改或补传照片" aria-label="修改">${ICO.edit}</button>
               <button type="button" class="row-icon-btn" data-expdel="${esc(row.id)}" title="删除" aria-label="删除">${ICO.x}</button>
             </div>
@@ -1944,14 +1950,16 @@
     const mealsEl = document.getElementById('todayMealsList');
     mealsEl.innerHTML = todayMeals.map((m) => {
       const mkcal = getMealKcal(m);
+      const isZeroMeal = Number(m.amount) === 0;
+      const amtText = isZeroMeal ? '自备 ¥0' : `¥${Number(m.amount).toFixed(2)}`;
       return `
       <div class="meal-row">
         <div class="meal-row-left">
-          ${m.photoPath ? `<img class="exp-thumb" data-photo-path="${esc(m.photoPath)}" data-viewphoto="${esc(m.photoPath)}" data-viewcap="${esc(`${m.date} ${m.time || ''} · ${m.label} (¥${Number(m.amount).toFixed(2)})`)}" alt="餐盘照" />` : ''}
+          ${m.photoPath ? `<img class="exp-thumb" data-photo-path="${esc(m.photoPath)}" data-viewphoto="${esc(m.photoPath)}" data-viewcap="${esc(`${m.date} ${m.time || ''} · ${m.label} (${amtText})`)}" alt="餐盘照" />` : ''}
           <span class="meal-row-text"><span class="muted mono">${esc(m.time || '')}</span> ${esc(m.label)}</span>
         </div>
         <div class="meal-row-right mono">
-          <strong>¥${Number(m.amount).toFixed(2)}</strong>
+          <strong${isZeroMeal ? ' class="muted"' : ''}>${amtText}</strong>
           ${mkcal !== null ? `<span class="meal-kcal">~${mkcal} kcal</span>` : '<span class="meal-kcal muted">待估算</span>'}
         </div>
       </div>
@@ -3179,15 +3187,34 @@
       document.getElementById('expPhotoPicker').classList.remove('hidden');
     };
 
+    const syncZeroMealUI = () => {
+      const isDining = el('expCat').value === '餐饮';
+      const amtInput = el('expAmount');
+      const zeroBtn = el('btnZeroMeal');
+      amtInput.min = isDining ? '0' : '0.01';
+      amtInput.placeholder = isDining ? '13.50（自备餐点右上角 ¥0）' : '13.50';
+      if (zeroBtn) {
+        zeroBtn.classList.toggle('hidden', !isDining);
+        const val = amtInput.value.trim();
+        zeroBtn.setAttribute('aria-pressed', String(isDining && val !== '' && Number(val) === 0));
+      }
+    };
     const selectMeal = (name) => {
       const meals = el('mealChoices');
       meals.dataset.meal = name;
       el('expLabel').placeholder = el('expCat').value === '餐饮' && !editingExpId ? `备注选填，留空记为「${name}」` : '备注选填，留空使用分类名';
       meals.classList.toggle('hidden', Boolean(editingExpId) || el('expCat').value !== '餐饮');
       meals.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.textContent === name));
+      syncZeroMealUI();
     };
     el('mealChoices').onclick = e => { if (e.target.matches('button')) selectMeal(e.target.textContent); };
     el('expCat').onchange = () => selectMeal(el('mealChoices').dataset.meal);
+    el('expAmount').addEventListener('input', syncZeroMealUI);
+    el('btnZeroMeal')?.addEventListener('click', () => {
+      el('expAmount').value = '0';
+      syncZeroMealUI();
+      el('expLabel').focus({ preventScroll: true });
+    });
     el('quickExpense').onclick = () => openExpenseSheet();
     el('quickWorkout').onclick = el('btnWorkoutTop').onclick = () => openSheet('sheetWorkout');
     el('btnAllEntries').onclick = () => { allEntries = !allEntries; renderWallet(); };
@@ -3251,13 +3278,18 @@
 
     document.getElementById('formAddExpense').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const amt = parseFloat(document.getElementById('expAmount').value);
+      const rawAmt = document.getElementById('expAmount').value.trim();
+      const amt = rawAmt === '' ? NaN : parseFloat(rawAmt);
       const cat = el('expCat').value;
       const note = el('expLabel').value.trim();
       const meal = el('mealChoices').dataset.meal;
       const autoMeal = cat === '餐饮' && !editingExpId;
       const label = note || (autoMeal ? meal : cat);
-      if (!amt || amt <= 0) return;
+      const allowZero = cat === '餐饮';
+      if (!Number.isFinite(amt) || amt < 0 || (!allowZero && amt <= 0)) {
+        showToast(allowZero ? '请输入有效金额（自备餐可填 0）' : '请输入大于 0 的金额');
+        return;
+      }
 
       const submitBtn = document.getElementById('btnSubmitExpense');
       if (submitBtn.disabled) return;
@@ -3295,7 +3327,7 @@
 
             const mpIdx = (state.fitness.mealPhotos || []).findIndex((p) => p.expenseId === rec.id);
             if (cat === '餐饮' && photoPath) {
-              const mpNote = `${label} (¥${amt.toFixed(2)})`;
+              const mpNote = amt === 0 ? `${label} (自备 ¥0)` : `${label} (¥${amt.toFixed(2)})`;
               if (mpIdx >= 0) {
                 state.fitness.mealPhotos[mpIdx].photoPath = photoPath;
                 state.fitness.mealPhotos[mpIdx].note = mpNote;
@@ -4433,6 +4465,7 @@
       ...(photoPath ? { photoPath } : {}),
       ...(kcal ? { kcal } : {})
     });
+    const isZeroMeal = amount === 0 && cat === '餐饮';
     if (cat === '餐饮' && photoPath) {
       state.fitness.mealPhotos = state.fitness.mealPhotos || [];
       state.fitness.mealPhotos.push({
@@ -4441,14 +4474,18 @@
         date: dStr,
         time: tStr,
         photoPath,
-        note: `${label} (¥${amount.toFixed(2)})`
+        note: isZeroMeal ? `${label} (自备 ¥0)` : `${label} (¥${amount.toFixed(2)})`
       });
     }
     saveLocalState();
     renderWallet();
     renderFitness();
     haptic(12);
-    showToast(photoPath ? `已记账并打卡：${label} -¥${amount.toFixed(2)}` : `已记账：${label} -¥${amount.toFixed(2)}`);
+    if (isZeroMeal) {
+      showToast(photoPath ? `已打卡自备餐并上传照片：${label}` : `已打卡自备餐：${label}（¥0）`);
+    } else {
+      showToast(photoPath ? `已记账并打卡：${label} -¥${amount.toFixed(2)}` : `已记账：${label} -¥${amount.toFixed(2)}`);
+    }
   }
 
   function syncTopbarHeight() {
